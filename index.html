@@ -53,7 +53,18 @@ $('info').textContent=d?'Локальная проверка · без сети'
 if(d){player.innerHTML='<video controls playsinline autoplay muted loop src="demo.mp4"></video>';return}
 if(source(x)==='Пост VK')return
 let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title=source(x)
-if(source(x)==='YouTube')f.src='https://www.youtube.com/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&start='+(u.searchParams.get('t')||0)
+if(source(x)==='YouTube'){
+const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&start='+(u.searchParams.get('t')||0)
+const swap=document.createElement('button')
+f.referrerPolicy='strict-origin-when-cross-origin'
+function load(privacy){
+ f.src='https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path
+ swap.textContent=privacy?'Попробовать обычный YouTube':'Попробовать YouTube без cookie'
+ swap.onclick=()=>load(!privacy)
+}
+load(true)
+$('info').replaceChildren(swap)
+}
 else{let [o,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_');f.src='https://vk.com/video_ext.php?oid='+o+'&id='+id+'&autoplay=1'}
 player.replaceChildren(f)}
 function encode(s){return btoa(s).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')}
