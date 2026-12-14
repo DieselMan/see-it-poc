@@ -62,6 +62,37 @@ dialog button,dialog a{padding:9px 11px}
 .gallery .photoWait{flex:none;width:93%;min-height:120px;background:#223457;border-radius:14px;margin-right:8px;scroll-snap-align:start}
 .post .author{display:flex;align-items:center;line-height:1.3}
 .author img{flex:none;border-radius:50%;height:36px}
+
+html:has(#sheet[open]),body:has(#sheet[open]){overflow:hidden;background:#10131b}
+#sheet{inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;padding:0;border-radius:0;background:#10131b;overflow:hidden}
+#sheet::backdrop{background:#10131b}
+#sheet[open]:not(.wide){display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#sheet:not(.wide)>#stage:not(:fullscreen){overflow:auto;overscroll-behavior:contain;min-width:0}
+#sheet:not(.wide):not(.reading)>#stage:not(:fullscreen){display:flex;flex-direction:column}
+#sheet:not(.wide):not(.reading)>#stage:not(:fullscreen)>#player{margin-block:auto}
+#sheet.short:not(.wide):not(:has(:fullscreen)) #player{flex:1;min-height:150px}
+#sheet.short:not(.wide):not(:has(:fullscreen)) #player iframe{height:100%;margin:0}
+.sheetTop,#actions{background:#141822}
+.sheetTop{padding-top:calc(6px + env(safe-area-inset-top))}
+#backPost{margin-left:auto}
+#actions{position:relative;flex-wrap:nowrap;padding:10px 14px calc(10px + max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)));gap:10px;border-top:1px solid #ffffff14}
+#actions>button{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;font-weight:600;background:#242b3b;border-radius:16px}
+#actions>#mini{flex:1;background:#2563ff;font-size:16px}
+#actions>#more{width:48px}
+#actions>#save{min-width:48px}
+#save[aria-pressed=true]{color:#87b3ff}
+#save[aria-pressed=true] svg{fill:currentColor}
+#options{position:absolute;bottom:calc(100% + 6px);right:12px;padding:6px;border-radius:20px;background:#232a39;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0007;width:min(290px,calc(100% - 24px));max-height:calc(100dvh - 150px);overflow:auto;z-index:4}
+#options :is(a,button,summary){width:100%;display:block;text-align:left;background:none;padding:13px;font-size:15px;cursor:pointer}
+#options [hidden]{display:none}
+#options details{margin:0;border-top:1px solid #ffffff18;color:#b1bed5}
+#trace{display:block;padding:0 12px 12px}
+#options :is(a,button,summary):hover{background:#ffffff0d}
+@media(max-width:365px){#save span{display:none}#actions{gap:7px;padding-inline:10px}}
+#sheet.reading #stage{background:#16233d}
+.gallery img:only-child{width:100%;margin:0}
+#sheet:not(.wide):not(.short) #stage:not(:fullscreen) iframe{max-height:max(128px,calc(100dvh - 207px))}
+#sheet:not(.wide):not(.reading) #stage:not(:fullscreen) #player{flex-shrink:0}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -69,7 +100,11 @@ dialog button,dialog a{padding:9px 11px}
 <p id=msg role=status></p>
 <nav id=tabs></nav><main id=list></main>
 <details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Кнопка «Через see.it» создаёт ссылку на @seeit_perview_bot для запуска в компактном режиме. Используйте публичные видео.</p><p><button id=clear>Очистить локальную ленту</button></p></details>
-<dialog id=sheet><section class="sheetTop"><b id=title></b><button id=dismiss aria-label="Закрыть" onclick="sheet.close()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button><button class=blue id=mini>Через see.it</button></section></dialog>
+<dialog id=sheet><section class="sheetTop"><b id=title></b><button id=dismiss aria-label="Закрыть" onclick="sheet.close()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions>
+<button id=save><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg><span></span></button>
+<button id=mini><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10l7 3 4 8 7-18ZM10 13l11-10"/></svg>Поделиться</button>
+<button id=more aria-label="Ещё" aria-controls=options aria-expanded=false><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.2M12 12h.2M19 12h.2"/></svg></button>
+<div id=options hidden><a id=original target=_blank rel=noopener></a><button id=send>Поделиться оригиналом</button></div></section></dialog>
 <script>
 const $=s=>document.getElementById(s), sheet=$('sheet'),player=$('player'),msg=$('msg')
 function parse(s){
@@ -104,7 +139,22 @@ b.querySelector('b').textContent=source(x);b.querySelector('small').textContent=
 a.lastChild.firstChild.textContent=x.who+(x.open?' · открыто':'')
 bookmark(a.lastChild.lastChild,x);list.append(a)}
 if(!list.children.length)list.textContent='Здесь пока пусто'}
-function bookmark(b,x){b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
+function menu(open){
+ $('options').hidden=!open
+ $('more').setAttribute('aria-expanded',String(open))
+}
+$('more').onclick=()=>menu($('options').hidden)
+document.addEventListener('click',e=>{
+ if(!e.target.closest('#more,#diagnostic'))menu(false)
+})
+sheet.oncancel=e=>{if(!$('options').hidden){e.preventDefault();menu(false);$('more').focus()}}
+function bookmark(b,x){
+ if(b.id==='save'){
+  const label=x.saved?'Сохранено':'Сохранить'
+  b.querySelector('span').textContent=label
+  b.setAttribute('aria-label',label)
+  b.setAttribute('aria-pressed',String(!!x.saved))
+ }else b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
 let tg,stopAudioTest=()=>{},allowStart=false
 function iconButton(name){
  const b=document.createElement('button')
@@ -448,7 +498,7 @@ if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
  sdk.onload=()=>{
   tg=window.Telegram?.WebApp
   tg?.onEvent('deactivated',pauseMedia)
-  if(sheet.open&&sheet.classList.contains("short"))tg?.expand()
+  if(sheet.open)tg?.expand()
   tg?.ready();window.dispatchEvent(new Event('telegramready'))
  }
  document.head.append(sdk)
@@ -501,8 +551,8 @@ async function previewPost(x,card){
  add('button','▶ Видео '+(i+1)).onclick=()=>{
  const link='https://vk.com/video'+id
  insert(link,'VK');watch(items.find(item=>item.url===link))
- const back=add('button','← К записи',$('actions'))
- back.id='backPost'
+ const back=add('button','← К записи',sheet.querySelector('.sheetTop'))
+ back.id='backPost';$('dismiss').before(back)
  back.onclick=()=>{stopAudioTest();cleanupScreen();$('diagnostic')?.remove();$('swap')?.remove();watch(x)}
  }
  })
@@ -515,10 +565,13 @@ $('backPost')?.remove()
 allowStart=true
 const vertical=isShort(x)||source(x)==='VK Клип'
 sheet.classList.toggle('short',vertical)
-if(vertical)tg?.expand()
+tg?.expand()
+menu(false)
+sheet.classList.toggle('reading',source(x)==='Пост VK')
+$('stage').scrollTop=0
 x.open=true;draw();sheet.showModal();sheet.scrollTop=0;$('title').textContent=isShort(x)?'YouTube Shorts':source(x);bookmark($('save'),x)
 let d=x.url==='demo';$('original').hidden=$('send').hidden=d;$('original').href=x.url
-$('mini').hidden=false
+$('mini').hidden=false;$('more').style.display=d?'none':''
 function share(dest,caption=''){
  const query=new URLSearchParams({url:dest})
  if(caption)query.set('text',caption)
@@ -526,7 +579,7 @@ function share(dest,caption=''){
 }
 $('send').onclick=()=>share(x.url)
 $('mini').onclick=()=>{
- const link='https://t.me/seeit_perview_bot?startapp='+(d?'demo':encode(x.url))+(vertical?'':'&mode=compact')
+ const link='https://t.me/seeit_perview_bot?startapp='+(d?'demo':encode(x.url))
  share(link,[player.querySelector('iframe')?.dataset.caption,$('title').textContent].filter(Boolean).join(' · '))
 }
 $('info').textContent=d?'Локальная проверка · без сети':source(x)==='Пост VK'?'Для чтения поста откройте оригинал.':'Если плеер недоступен, откройте оригинал.'
@@ -574,10 +627,10 @@ controls.append(play,full,...steps,audio)
 cleanupScreen=bindScreen(full)
 const diagnostic=document.createElement('details')
 diagnostic.id='diagnostic'
-diagnostic.innerHTML='<summary>Диагностика · R3</summary><small id="trace" style="color:white"></small>'
-$('actions').after(diagnostic)
+diagnostic.innerHTML='<summary>Диагностика</summary><small id="trace" style="color:white"></small>'
+$('options').append(diagnostic)
 const swap=document.createElement('button')
-swap.id='swap';$('actions').append(swap)
+swap.id='swap';diagnostic.before(swap)
 $('info').replaceChildren(controls)
 if(source(x)==='YouTube'){
 const path='/embed/'+u.pathname.split('/').pop()+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
@@ -607,7 +660,7 @@ else{
  const [owner,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_')
  f.referrerPolicy='strict-origin-when-cross-origin'
  f.allowFullscreen=true
- diagnostic.querySelector('summary').textContent='Диагностика · VK 2'
+ diagnostic.querySelector('summary').textContent='Диагностика VK'
  bindVK(f,audio,steps,play,swap,owner,id)
 }
 player.replaceChildren(f)}
