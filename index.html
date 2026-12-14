@@ -41,6 +41,27 @@ dialog button,dialog a{padding:9px 11px}
 .gallery{display:flex;overflow:auto;scroll-snap-type:x mandatory;margin-block:12px}
 .gallery img{width:93%;flex:none;scroll-snap-align:start;object-fit:contain;max-height:55vh}
 .post button{margin:6px 6px 0 0}
+#sheet{padding-top:0}
+.sheetTop{position:sticky;top:0;z-index:2;flex-wrap:nowrap;background:#14171f;padding:6px 12px;border-bottom:1px solid #ffffff14}
+#title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dismiss{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;touch-action:manipulation}
+#dismiss:focus:not(:focus-visible){outline:none}
+#dismiss:focus-visible{outline:2px solid #76a3ff;outline-offset:-2px}
+.loadingPost{background:#16233d;padding:18px 16px;display:grid;gap:12px}
+.loadingPost span,.photoWait{display:flex;align-items:center;justify-content:center;gap:12px;font-weight:600;min-height:44px}
+.loadingPost span:before,.photoWait:before{content:"";width:22px;height:22px;border-radius:50%;border:3px solid #42619a;border-top-color:#609bff;border-right-color:#2563ff}
+.loadingPost div{height:12px;background:#2c4165;border-radius:8px}
+.loadingPost div:nth-child(3){width:68%}
+.loadingPost div:last-child{height:clamp(64px,18dvh,164px);margin-top:4px}
+@media(prefers-reduced-motion:no-preference){
+ .loadingPost span:before,.photoWait:before{animation:rotatePost .8s linear infinite}
+ .loadingPost div{animation:fadePost 1s ease-in-out infinite alternate}
+}
+@keyframes rotatePost{to{transform:rotate(360deg)}}
+@keyframes fadePost{to{opacity:.42}}
+.gallery .photoWait{flex:none;width:93%;min-height:120px;background:#223457;border-radius:14px;margin-right:8px;scroll-snap-align:start}
+.post .author{display:flex;align-items:center;line-height:1.3}
+.author img{flex:none;border-radius:50%;height:36px}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -48,7 +69,7 @@ dialog button,dialog a{padding:9px 11px}
 <p id=msg role=status></p>
 <nav id=tabs></nav><main id=list></main>
 <details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Кнопка «Через see.it» создаёт ссылку на @seeit_perview_bot для запуска в компактном режиме. Используйте публичные видео.</p><p><button id=clear>Очистить локальную ленту</button></p></details>
-<dialog id=sheet><section><b id=title></b><button onclick="sheet.close()">Закрыть ×</button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button><button class=blue id=mini>Через see.it</button></section></dialog>
+<dialog id=sheet><section class="sheetTop"><b id=title></b><button id=dismiss aria-label="Закрыть" onclick="sheet.close()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button><button class=blue id=mini>Через see.it</button></section></dialog>
 <script>
 const $=s=>document.getElementById(s), sheet=$('sheet'),player=$('player'),msg=$('msg')
 function parse(s){
@@ -454,8 +475,9 @@ async function previewPost(x,card){
  function add(tag,text,parent=box){
  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
  }
- if(p.avatar){const img=add('img','');img.width=36;img.src=p.avatar;img.alt=''}
- add('b',p.name||'ВКонтакте')
+ const author=add('div','');author.className='author'
+ if(p.avatar){const img=add('img','',author);img.onerror=()=>img.remove();img.width=36;img.src=p.avatar;img.alt=''}
+ add('b',p.name||'ВКонтакте',author)
  const body=add('div','')
  const chars=Array.from(p.text||'')
  body.style.marginTop='12px'
@@ -466,7 +488,15 @@ async function previewPost(x,card){
  more.onclick=()=>{body.textContent=p.text;more.remove()}
  }
  const gallery=add('div','');gallery.className='gallery'
- p.photos.forEach((url,i)=>{const img=add('img','',gallery);img.src=url;img.alt='Фото '+(i+1)})
+ p.photos.forEach((url,i)=>{
+  const wait=add('div','Загружаем фото…',gallery)
+  wait.className='photoWait'
+  const img=new Image()
+  img.alt='Фото '+(i+1)
+  img.onload=()=>wait.replaceWith(img)
+  img.onerror=()=>{wait.className='';wait.textContent='Фото недоступно'}
+  img.src=url
+ })
  p.videos.forEach((id,i)=>{
  add('button','▶ Видео '+(i+1)).onclick=()=>{
  const link='https://vk.com/video'+id
@@ -511,12 +541,18 @@ if(source(x)==='Пост VK'){
  label.textContent='Читать запись в VK ↗'
  card.append(label)
  card.onclick=e=>{if(tg?.openLink){e.preventDefault();tg.openLink(x.url)}}
- player.replaceChildren(card)
- $('info').textContent='Загружаем запись…'
- previewPost(x,card).catch(()=>{}).finally(()=>{
-  if(card.isConnected)$('info').textContent='Предпросмотр недоступен. Для чтения может потребоваться вход в VK.'
+ const loading=document.createElement('div')
+ loading.className='loadingPost'
+ loading.setAttribute('role','status')
+ loading.innerHTML='<span>Загружаем запись…</span><div></div><div></div><div></div>'
+ player.replaceChildren(loading)
+ $('info').textContent=''
+ previewPost(x,loading).catch(()=>{}).finally(()=>{
+  if(!loading.isConnected||!sheet.open)return
+  loading.replaceWith(card)
+  $('original').hidden=true
+  $('info').textContent='Предпросмотр недоступен. Для чтения может потребоваться вход в VK.'
  })
- $('original').hidden=true
  return
 }
 let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title=source(x)
