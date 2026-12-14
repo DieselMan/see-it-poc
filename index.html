@@ -108,7 +108,12 @@ function bindScreen(b){
  }
 }
 let cleanupScreen=()=>{}
-function bindAudio(frame,button,steps,play){
+function bindAudio(frame,button,steps,play,recover,restoring=false){
+ const trace=$('trace')
+ let lastState=-1
+ function log(text){
+  trace.textContent=[...trace.textContent.split(' · ').filter(Boolean).slice(-5),text].join(' · ')
+ }
  let playing=false
  function setPlaying(value){
   playing=value
@@ -122,14 +127,23 @@ function bindAudio(frame,button,steps,play){
  }
  function requestPlayback(value){
   clearTimeout(timer);cancelPending()
+  log(value?"▶":"Ⅱ")
   pending=value
   setPlaying(value)
   const action=value?'playVideo':'pauseVideo'
   command(action)
   if(value){
+   const active=()=>pending===true&&allowStart&&sheet.open&&!document.hidden
    retryTimer=setTimeout(()=>{
-    if(pending&&allowStart&&sheet.open&&!document.hidden)command('playVideo')
-   },550)
+    if(!active()||lastState===3)return
+    log('тихий старт')
+    command('mute');command('playVideo')
+    retryTimer=setTimeout(()=>{
+     if(!active()||lastState===3)return
+     log('возврат '+Math.floor(position)+'с')
+     recover(position)
+    },1150)
+   },650)
   }
   expiry=setTimeout(()=>{cancelPending();setPlaying(false)},2400)
  }
@@ -183,17 +197,23 @@ function bindAudio(frame,button,steps,play){
    command('addEventListener','onAutoplayBlocked')
    command('addEventListener','onStateChange')
    if(allowStart&&!document.hidden){
-    command('unMute')
+    command(restoring?'mute':'unMute')
     command('playVideo')
     timer=setTimeout(fallback,3000)
    }
   }
+  if(data.event==='onError')log('ошибка '+Number(data.info))
   if(data.event==='onAutoplayBlocked'){
+   log('блок')
    if(pending===true&&allowStart&&!muted&&!document.hidden){
     muted=true;render();command('mute');command('playVideo')
    }else if(pending===null)fallback()
   }
   const state=data.event==='onStateChange'?data.info:data.info?.playerState
+  if(typeof state==='number'&&lastState!==state){
+   lastState=state
+   log(({0:'конец',1:'идёт',2:'пауза',3:'загрузка',5:'готов'})[state]||'ожидание')
+  }
   if([0,1,2,5].includes(state)){
    const active=state===1
    if(pending===active)cancelPending()
@@ -243,7 +263,7 @@ if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
 }
 sheet.onclose=()=>{
  cleanupScreen();cleanupScreen=()=>{}
- $('swap')?.remove()
+ $('swap')?.remove();$('diagnostic')?.remove()
  stopAudioTest()
  player.replaceChildren()
  if(payload){payload=null;tg?.close()}
@@ -277,11 +297,25 @@ const steps=[-10,10].map(delta=>{
 const play=iconButton('play'),full=iconButton('full')
 controls.append(play,full,...steps,audio)
 cleanupScreen=bindScreen(full)
+const diagnostic=document.createElement('details')
+diagnostic.id='diagnostic'
+diagnostic.innerHTML='<summary>Диагностика · R2</summary><small id="trace" style="color:white"></small>'
+$('actions').after(diagnostic)
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
-function load(privacy){
- f.src='https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path
- stopAudioTest();allowStart=true;bindAudio(f,audio,steps,play)
+function load(privacy,resumeAt){
+ const restoring=Number.isFinite(resumeAt)
+ const src=new URL('https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path)
+ stopAudioTest()
+ if(restoring){
+  src.searchParams.set('start',Math.floor(resumeAt))
+  src.searchParams.set('mute','1')
+  f=f.cloneNode(false)
+ }
+ f.src=src.href
+ allowStart=true
+ bindAudio(f,audio,steps,play,time=>load(privacy,time),restoring)
+ if(restoring)player.replaceChildren(f)
  swap.textContent=privacy?'Другой плеер':'Вернуть плеер'
  swap.onclick=()=>load(!privacy)
 }
