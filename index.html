@@ -108,11 +108,11 @@ function bindScreen(b){
  }
 }
 let cleanupScreen=()=>{}
-function bindAudio(frame,button,steps,play,recover,restoring=false){
+function bindAudio(frame,button,steps,play,recover,sound){
  const trace=$('trace')
  let lastState=-1
  function log(text){
-  trace.textContent=[...trace.textContent.split(' · ').filter(Boolean).slice(-5),text].join(' · ')
+  trace.textContent=[...trace.textContent.split(' · ').filter(Boolean).slice(-10),text].join(' · ')
  }
  let playing=false
  function setPlaying(value){
@@ -121,31 +121,36 @@ function bindAudio(frame,button,steps,play,recover,restoring=false){
   else play.show('Воспроизвести','M7 4L20 12 7 20Z')
  }
  setPlaying(false);play.disabled=true
- let pending=null,retryTimer,expiry
+ let pending=null,retryTimer,expiry,blocked=false
  function cancelPending(){
   clearTimeout(retryTimer);clearTimeout(expiry);pending=null
  }
  function requestPlayback(value){
-  clearTimeout(timer);cancelPending()
+  cancelPending()
   log(value?"▶":"Ⅱ")
   pending=value
   setPlaying(value)
   const action=value?'playVideo':'pauseVideo'
+  if(value){
+   blocked=false
+   command(sound.wanted?'unMute':'mute')
+   log(sound.wanted?'запрос звука':'без звука')
+  }
   command(action)
   if(value){
    const active=()=>pending===true&&allowStart&&sheet.open&&!document.hidden
    retryTimer=setTimeout(()=>{
     if(!active()||lastState===3)return
-    log('тихий старт')
-    command('mute');command('playVideo')
+    log('продолжить '+Math.floor(position)+'с')
+    command('loadVideoById',new URL(frame.src).pathname.split('/').pop(),position)
     retryTimer=setTimeout(()=>{
      if(!active()||lastState===3)return
      log('возврат '+Math.floor(position)+'с')
      recover(position)
-    },1150)
+    },2500)
    },650)
   }
-  expiry=setTimeout(()=>{cancelPending();setPlaying(false)},2400)
+  expiry=setTimeout(()=>{cancelPending();setPlaying(false)},3800)
  }
  play.onclick=()=>{allowStart=true;requestPlayback(!playing)}
  frame.pauseFromApp=()=>requestPlayback(false)
@@ -159,7 +164,7 @@ function bindAudio(frame,button,steps,play,recover,restoring=false){
  }
  button.disabled=true
  render()
- let started=false,retry=false,timer,ready=false
+ let started=false,ready=false
  function send(event,func,args=[]){
   frame.contentWindow?.postMessage(JSON.stringify({event,func,args,id:1}),origin)
  }
@@ -173,13 +178,6 @@ function bindAudio(frame,button,steps,play,recover,restoring=false){
    pendingUntil=performance.now()+700
    command('seekTo',position,true)
   }
- }
- function fallback(){
-  if(!allowStart||document.hidden||started||retry||!sheet.open)return
-  retry=true
-  command('mute')
-  command('playVideo')
-  muted=true;render()
  }
  function receive(e){
   if(e.origin!==origin||e.source!==frame.contentWindow)return
@@ -197,17 +195,20 @@ function bindAudio(frame,button,steps,play,recover,restoring=false){
    command('addEventListener','onAutoplayBlocked')
    command('addEventListener','onStateChange')
    if(allowStart&&!document.hidden){
-    command(restoring?'mute':'unMute')
+    log(sound.wanted?'запрос звука':'без звука')
+    command(sound.wanted?'unMute':'mute')
     command('playVideo')
-    timer=setTimeout(fallback,3000)
    }
   }
   if(data.event==='onError')log('ошибка '+Number(data.info))
   if(data.event==='onAutoplayBlocked'){
    log('блок')
-   if(pending===true&&allowStart&&!muted&&!document.hidden){
-    muted=true;render();command('mute');command('playVideo')
-   }else if(pending===null)fallback()
+   if(!blocked&&allowStart&&!document.hidden&&sheet.open&&
+      (pending===true||(!started&&pending===null))){
+    blocked=true
+    log('тихий старт')
+    command('mute');command('playVideo')
+   }
   }
   const state=data.event==='onStateChange'?data.info:data.info?.playerState
   if(typeof state==='number'&&lastState!==state){
@@ -219,16 +220,21 @@ function bindAudio(frame,button,steps,play,recover,restoring=false){
    if(pending===active)cancelPending()
    if(pending===null)setPlaying(active)
   }
-  if(state===1){started=true;clearTimeout(timer)}
+  if(state===1)started=true
   if(typeof data.info?.muted==='boolean'||typeof data.info?.volume==='number'){
+   if(typeof data.info.muted==='boolean'&&muted!==data.info.muted){
+    log(data.info.muted?'звук выкл':'звук вкл')
+    if(started&&!blocked&&pending===null)sound.wanted=!data.info.muted
+   }
    muted=data.info.muted??muted
    volume=data.info.volume??volume
    render()
   }
  }
  button.onclick=()=>{
-  clearTimeout(timer)
-  if(!muted&&volume>0){command('mute');muted=true}
+  blocked=false
+  sound.wanted=muted||volume===0
+  if(!sound.wanted){command('mute');muted=true}
   else{
    if(volume===0){volume=50;command('setVolume',volume)}
    command('unMute');muted=false
@@ -238,7 +244,7 @@ function bindAudio(frame,button,steps,play,recover,restoring=false){
  }
  window.addEventListener('message',receive)
  frame.onload=()=>send('listening')
- stopAudioTest=()=>{cancelPending();clearTimeout(timer);window.removeEventListener('message',receive);frame.onload=null}
+ stopAudioTest=()=>{cancelPending();window.removeEventListener('message',receive);frame.onload=null}
 }
 function pauseMedia(){
  allowStart=false
@@ -299,22 +305,24 @@ controls.append(play,full,...steps,audio)
 cleanupScreen=bindScreen(full)
 const diagnostic=document.createElement('details')
 diagnostic.id='diagnostic'
-diagnostic.innerHTML='<summary>Диагностика · R2</summary><small id="trace" style="color:white"></small>'
+diagnostic.innerHTML='<summary>Диагностика · R3</summary><small id="trace" style="color:white"></small>'
 $('actions').after(diagnostic)
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
+const sound={wanted:true}
 function load(privacy,resumeAt){
  const restoring=Number.isFinite(resumeAt)
  const src=new URL('https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path)
  stopAudioTest()
  if(restoring){
   src.searchParams.set('start',Math.floor(resumeAt))
-  src.searchParams.set('mute','1')
+
   f=f.cloneNode(false)
  }
+ src.searchParams.set('mute',sound.wanted?'0':'1')
  f.src=src.href
  allowStart=true
- bindAudio(f,audio,steps,play,time=>load(privacy,time),restoring)
+ bindAudio(f,audio,steps,play,time=>load(privacy,time),sound)
  if(restoring)player.replaceChildren(f)
  swap.textContent=privacy?'Другой плеер':'Вернуть плеер'
  swap.onclick=()=>load(!privacy)
