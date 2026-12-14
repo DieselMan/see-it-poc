@@ -8,10 +8,12 @@ dialog iframe,dialog video{display:block;border-radius:0;margin:6px 0}
 .mini dialog{width:100%;border-radius:0}
 dialog button,dialog a{padding:9px 11px}
 #info{align-items:center}
-.sound{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;background:#2563ff;color:white;touch-action:manipulation}
-.sound:disabled{opacity:.55}
-.sound:active{transform:scale(.94)}
-.sound:focus-visible{outline:2px solid white;outline-offset:2px}
+.transport{margin-left:auto;display:flex;gap:8px}
+.transport button{font-weight:650;font-size:15px;font-variant-numeric:tabular-nums}
+.transport button{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;background:#2563ff;color:white;touch-action:manipulation}
+.transport button:disabled{opacity:.55}
+.transport button:active{transform:scale(.94)}
+.transport button:focus-visible{outline:2px solid white;outline-offset:2px}
 .sound[aria-pressed=true] .cross,.sound[aria-pressed=false] .waves{display:none}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
@@ -54,7 +56,7 @@ bookmark(a.lastChild.lastChild,x);list.append(a)}
 if(!list.children.length)list.textContent='Здесь пока пусто'}
 function bookmark(b,x){b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
 let tg,stopAudioTest=()=>{},allowStart=false
-function bindAudio(frame,button){
+function bindAudio(frame,button,steps){
  const origin=new URL(frame.src).origin
  let muted=true,volume=100
  function render(){
@@ -70,6 +72,16 @@ function bindAudio(frame,button){
   frame.contentWindow?.postMessage(JSON.stringify({event,func,args,id:1}),origin)
  }
  const command=(name,...args)=>send('command',name,args)
+ let position=Number(new URL(frame.src).searchParams.get('start'))||0
+ let duration=Infinity,pendingUntil=0
+ for(const step of steps){
+  step.disabled=true
+  step.onclick=()=>{
+   position=Math.max(0,Math.min(duration-0.5,position+Number(step.value)))
+   pendingUntil=performance.now()+700
+   command('seekTo',position,true)
+  }
+ }
  function fallback(){
   if(!allowStart||document.hidden||started||retry||!sheet.open)return
   retry=true
@@ -82,8 +94,14 @@ function bindAudio(frame,button){
   let data
   try{data=JSON.parse(e.data)}catch{return}
   if(!data)return
+  const t=data.info?.currentTime
+  if(Number.isFinite(t)&&(performance.now()>pendingUntil||Math.abs(t-position)<0.6)){
+   position=t
+   pendingUntil=0
+  }
+  if(data.info?.duration>0)duration=data.info.duration
   if(data.event==='onReady'&&!ready){
-   ready=true;button.disabled=false
+   ready=true;button.disabled=false;steps.forEach(step=>step.disabled=false)
    command('addEventListener','onAutoplayBlocked')
    command('addEventListener','onStateChange')
    if(allowStart&&!document.hidden){
@@ -157,16 +175,27 @@ if(source(x)==='YouTube'){
 const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
 const audio=document.createElement('button');audio.className='sound'
 audio.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.3 9.3 0 0 1 0 13"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>'
+const controls=document.createElement('span')
+controls.className='transport'
+const steps=[-10,10].map(delta=>{
+ const step=document.createElement('button')
+ step.value=delta
+ step.textContent=delta<0?'−10':'+10'
+ step.title=delta<0?'Назад на 10 секунд':'Вперёд на 10 секунд'
+ step.setAttribute('aria-label',step.title)
+ return step
+})
+controls.append(...steps,audio)
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
 function load(privacy){
  f.src='https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path
- stopAudioTest();allowStart=true;bindAudio(f,audio)
+ stopAudioTest();allowStart=true;bindAudio(f,audio,steps)
  swap.textContent=privacy?'Другой плеер':'Вернуть плеер'
  swap.onclick=()=>load(!privacy)
 }
 load(true)
-$('info').replaceChildren(audio,swap)
+$('info').replaceChildren(swap,controls)
 }
 else{let [o,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_');f.src='https://vk.com/video_ext.php?oid='+o+'&id='+id+'&autoplay=1'}
 player.replaceChildren(f)}
