@@ -36,6 +36,11 @@ dialog button,dialog a{padding:9px 11px}
 #sheet.short:not(.wide){height:100dvh}
 .wall{display:grid;gap:4px;margin:12px;padding:20px;background:#233659;color:#d4e4ff}
 .wall strong{font:700 21px system-ui;letter-spacing:0;color:white}
+.post{padding:16px;overflow-wrap:anywhere;white-space:pre-wrap;background:#16233d;color:white}
+.post img{border-radius:14px;vertical-align:middle;margin-right:8px}
+.gallery{display:flex;overflow:auto;scroll-snap-type:x mandatory;margin-block:12px}
+.gallery img{width:93%;flex:none;scroll-snap-align:start;object-fit:contain;max-height:55vh}
+.post button{margin:6px 6px 0 0}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -434,7 +439,49 @@ sheet.onclose=()=>{
  player.replaceChildren()
  if(payload){payload=null;tg?.close()}
 }
+async function previewPost(x,card){
+ const local=location.hostname==='127.0.0.1'
+ const endpoint=local?'':'https://subscribe-precinct-bulldozer.ngrok-free.dev'
+ const res=await fetch(endpoint+'/post/'+new URL(x.url).pathname.slice(5),{
+  headers:local?{}:{'ngrok-skip-browser-warning':'1'},credentials:'omit',
+  referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8500)
+ })
+ if(!res.ok)return
+ const p=await res.json()
+ if(!card.isConnected||!sheet.open||!(p.text||p.photos.length||p.videos.length))return
+ const box=document.createElement('div')
+ box.className='post'
+ function add(tag,text,parent=box){
+ const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
+ }
+ if(p.avatar){const img=add('img','');img.width=36;img.src=p.avatar;img.alt=''}
+ add('b',p.name||'ВКонтакте')
+ const body=add('div','')
+ const chars=Array.from(p.text||'')
+ body.style.marginTop='12px'
+ body.textContent=chars.slice(0,240).join('')
+ if(chars.length>240){
+ body.append('…')
+ const more=add('button','Показать полностью')
+ more.onclick=()=>{body.textContent=p.text;more.remove()}
+ }
+ const gallery=add('div','');gallery.className='gallery'
+ p.photos.forEach((url,i)=>{const img=add('img','',gallery);img.src=url;img.alt='Фото '+(i+1)})
+ p.videos.forEach((id,i)=>{
+ add('button','▶ Видео '+(i+1)).onclick=()=>{
+ const link='https://vk.com/video'+id
+ insert(link,'VK');watch(items.find(item=>item.url===link))
+ const back=add('button','← К записи',$('actions'))
+ back.id='backPost'
+ back.onclick=()=>{stopAudioTest();cleanupScreen();$('diagnostic')?.remove();$('swap')?.remove();watch(x)}
+ }
+ })
+ card.replaceWith(box)
+ $('original').hidden=false
+ $('info').textContent=''
+}
 function watch(x){
+$('backPost')?.remove()
 allowStart=true
 const vertical=isShort(x)||source(x)==='VK Клип'
 sheet.classList.toggle('short',vertical)
@@ -465,7 +512,10 @@ if(source(x)==='Пост VK'){
  card.append(label)
  card.onclick=e=>{if(tg?.openLink){e.preventDefault();tg.openLink(x.url)}}
  player.replaceChildren(card)
- $('info').textContent='Предпросмотр недоступен. Для чтения может потребоваться вход в VK.'
+ $('info').textContent='Загружаем запись…'
+ previewPost(x,card).catch(()=>{}).finally(()=>{
+  if(card.isConnected)$('info').textContent='Предпросмотр недоступен. Для чтения может потребоваться вход в VK.'
+ })
  $('original').hidden=true
  return
 }
