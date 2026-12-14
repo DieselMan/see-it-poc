@@ -1,6 +1,12 @@
 <!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>see.it · Лента</title><link rel=manifest href="app.webmanifest">
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:20px;max-width:680px;background:#f4f6fb;color:#14171f;font:16px/1.45 system-ui}header,nav,form,footer,section{display:flex;align-items:center;gap:8px}header{justify-content:space-between;margin-bottom:32px}strong{font:italic 1000 36px Arial;letter-spacing:-2px}i,a{color:#2563ff}header img{width:43px;vertical-align:middle}button,input,a,label{border:0;border-radius:14px;padding:12px;font:inherit;cursor:pointer;background:white;text-decoration:none;color:inherit}input{min-width:0;flex:1;cursor:text}button:hover,a:hover,label:hover{opacity:.8}.blue,.active{background:#2563ff;color:white}small,p{color:#606b80}nav{margin:18px 0;overflow:auto}nav button{white-space:nowrap;font-size:14px}article{background:white;border-radius:22px;padding:12px;margin:12px 0}article>button{width:100%;text-align:left;background:#edf2ff;display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}article b{display:block}em{background:#2563ff;color:white;padding:10px 14px;border-radius:50%;font-style:normal}footer{justify-content:space-between;font-size:14px;padding-left:8px}footer small{overflow-wrap:anywhere}.hero{background:linear-gradient(100deg,#051034b0,transparent),repeating-radial-gradient(ellipse at 92% 140%,#2563ff 0 3px,#113ea8 4px 8px),#113ea8;height:180px;color:white;align-items:end}.hero small{color:white}dialog{border:none;background:#14171f;color:white;width:min(100%,640px);padding:16px;border-radius:22px 22px 0 0;margin:auto auto 0}dialog::backdrop{background:#07112b88}dialog button,dialog a{background:#2b3345;font-size:14px}section{flex-wrap:wrap;justify-content:space-between}iframe,video{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:black;margin:12px 0}h1{margin:0;font-size:30px}#msg{font-size:14px}summary{cursor:pointer}details{margin-top:24px}label{display:inline-block}#info{color:#d8e2ff}
+dialog{max-width:100%;max-height:100dvh;padding:8px 0 14px}
+dialog section,#info{padding-inline:12px}
+#info{margin:8px 0;display:flex;gap:8px;flex-wrap:wrap}
+dialog iframe,dialog video{display:block;border-radius:0;margin:6px 0}
+.mini dialog{width:100%;border-radius:0}
+dialog button,dialog a{padding:9px 11px}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -41,8 +47,48 @@ a.lastChild.firstChild.textContent=x.who+(x.open?' · открыто':'')
 bookmark(a.lastChild.lastChild,x);list.append(a)}
 if(!list.children.length)list.textContent='Здесь пока пусто'}
 function bookmark(b,x){b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
-let tg
+let tg,stopAudioTest=()=>{},allowStart=false
+function bindAudio(frame,button){
+ const origin=new URL(frame.src).origin
+ let started=false,retry=false,timer,ready=false
+ function send(event,func,args=[]){
+  frame.contentWindow?.postMessage(JSON.stringify({event,func,args,id:1}),origin)
+ }
+ const command=(name,...args)=>send('command',name,args)
+ function fallback(){
+  if(!allowStart||document.hidden||started||retry||!sheet.open)return
+  retry=true
+  command('mute')
+  command('playVideo')
+  button.hidden=false
+ }
+ function receive(e){
+  if(e.origin!==origin||e.source!==frame.contentWindow)return
+  let data
+  try{data=JSON.parse(e.data)}catch{return}
+  if(!data)return
+  if(data.event==='onReady'&&!ready){
+   ready=true
+   command('addEventListener','onAutoplayBlocked')
+   command('addEventListener','onStateChange')
+   if(allowStart&&!document.hidden){
+    command('unMute')
+    command('playVideo')
+    timer=setTimeout(fallback,3000)
+   }
+  }
+  if(data.event==='onAutoplayBlocked')fallback()
+  const state=data.event==='onStateChange'?data.info:data.info?.playerState
+  if(state===1){started=true;clearTimeout(timer)}
+  if(typeof data.info?.muted==='boolean')button.hidden=!data.info.muted
+ }
+ button.onclick=()=>{clearTimeout(timer);command('unMute');command('playVideo')}
+ window.addEventListener('message',receive)
+ frame.onload=()=>send('listening')
+ stopAudioTest=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.onload=null}
+}
 function pauseMedia(){
+ allowStart=false
  player.querySelector('video')?.pause()
  const frame=player.querySelector('iframe')
  if(!frame)return
@@ -52,6 +98,7 @@ function pauseMedia(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseMedia()})
 if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
+ document.documentElement.classList.add('mini')
  const sdk=document.createElement('script')
  sdk.src='https://telegram.org/js/telegram-web-app.js?65'
  sdk.onload=()=>{
@@ -62,10 +109,12 @@ if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
  document.head.append(sdk)
 }
 sheet.onclose=()=>{
+ stopAudioTest()
  player.replaceChildren()
  if(payload){payload=null;tg?.close()}
 }
 function watch(x){
+allowStart=true
 x.open=true;draw();sheet.showModal();$('title').textContent=source(x);bookmark($('save'),x)
 let d=x.url==='demo';$('original').hidden=$('send').hidden=d;$('original').href=x.url
 $('mini').hidden=source(x)==='Пост VK'
@@ -77,16 +126,18 @@ if(d){player.innerHTML='<video controls playsinline autoplay muted loop src="dem
 if(source(x)==='Пост VK')return
 let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title=source(x)
 if(source(x)==='YouTube'){
-const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&mute=1&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
+const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
+const audio=document.createElement('button');audio.textContent='Включить звук';audio.className='blue';audio.hidden=true
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
 function load(privacy){
  f.src='https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path
- swap.textContent=privacy?'Попробовать обычный YouTube':'Попробовать YouTube без cookie'
+ stopAudioTest();allowStart=true;audio.hidden=true;bindAudio(f,audio)
+ swap.textContent=privacy?'Другой плеер':'Вернуть плеер'
  swap.onclick=()=>load(!privacy)
 }
 load(true)
-$('info').replaceChildren('Старт без звука. Если видео на паузе, нажмите ▶. ',swap)
+$('info').replaceChildren(audio,swap)
 }
 else{let [o,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_');f.src='https://vk.com/video_ext.php?oid='+o+'&id='+id+'&autoplay=1'}
 player.replaceChildren(f)}
