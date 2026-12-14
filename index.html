@@ -7,10 +7,10 @@
 <form id=add><input id=url required placeholder="Ссылка YouTube или VK" aria-label="Ссылка"><button class=blue>Добавить</button></form>
 <p id=msg role=status></p>
 <nav id=tabs></nav><main id=list></main>
-<details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Для проверки Mini App укажите адрес своего зарегистрированного приложения на том же развёртывании.</p><input id=bot placeholder="https://t.me/botname/appname" style="width:100%"><p><button id=clear>Очистить локальную ленту</button></p></details>
-<dialog id=sheet><section><b id=title></b><button onclick="sheet.close()">Закрыть ×</button></section><div id=player></div><p id=info></p><section><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button></section></dialog>
+<details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Кнопка «Через see.it» создаёт ссылку на @seeit_perview_bot для запуска в компактном режиме. Используйте публичные видео.</p><p><button id=clear>Очистить локальную ленту</button></p></details>
+<dialog id=sheet><section><b id=title></b><button onclick="sheet.close()">Закрыть ×</button></section><div id=player></div><p id=info></p><section><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button><button class=blue id=mini>Через see.it</button></section></dialog>
 <script>
-const $=s=>document.getElementById(s), sheet=$('sheet'),player=$('player'),msg=$('msg'),bot=$('bot')
+const $=s=>document.getElementById(s), sheet=$('sheet'),player=$('player'),msg=$('msg')
 function parse(s){
 try{let u=new URL(s),h=u.hostname.replace(/^(www|m)\./,''),p=u.pathname,q=u.searchParams,id
 if(!/^https?:$/.test(u.protocol))return
@@ -45,11 +45,10 @@ sheet.onclose=()=>player.replaceChildren()
 function watch(x){
 x.open=true;draw();sheet.showModal();$('title').textContent=source(x);bookmark($('save'),x)
 let d=x.url==='demo';$('original').hidden=$('send').hidden=d;$('original').href=x.url
-$('send').onclick=()=>{
-let base=bot.value.trim()
-if(base&&!/^https:\/\/t\.me\/\w+\/\w+$/.test(base)){ $('info').textContent='Проверьте адрес Mini App';return }
-let dest=base?base+'?startapp='+encode(x.url)+'&mode=compact':x.url
-window.open('https://t.me/share/url?url='+encodeURIComponent(dest),'_blank','noopener')}
+$('mini').hidden=source(x)==='Пост VK'
+function share(dest){window.open('https://t.me/share/url?url='+encodeURIComponent(dest),'_blank','noopener')}
+$('send').onclick=()=>share(x.url)
+$('mini').onclick=()=>share('https://t.me/seeit_perview_bot?startapp='+(d?'demo':encode(x.url))+'&mode=compact')
 $('info').textContent=d?'Локальная проверка · без сети':source(x)==='Пост VK'?'Для чтения поста откройте оригинал.':'Если плеер недоступен, откройте оригинал.'
 if(d){player.innerHTML='<video controls playsinline autoplay muted loop src="demo.mp4"></video>';return}
 if(source(x)==='Пост VK')return
@@ -70,6 +69,7 @@ tab=0;draw();msg.textContent='Добавлено ссылок: '+n
 $('clear').onclick=()=>{if(confirm('Удалить все записи see.it в этом браузере?')){items=[];draw();msg.textContent=''}}
 draw()
 let q=new URLSearchParams(location.search),s=q.get('url')||q.get('text'),payload=q.get('tgWebAppStartParam')||new URLSearchParams(location.hash.slice(1)).get('tgWebAppStartParam')
-if(payload)try{s=atob(payload.replaceAll('-','+').replaceAll('_','/'))}catch{msg.textContent='Ошибка ссылки'}
+if(payload==='demo'){insert('demo','Тест · локальный ролик');watch(items.find(x=>x.url==='demo'));s=null}
+else if(payload)try{s=atob(payload.replaceAll('-','+').replaceAll('_','/'))}catch{msg.textContent='Ошибка ссылки'}
 if(s)add(s)
 </script></html>
