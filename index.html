@@ -34,6 +34,8 @@ dialog button,dialog a{padding:9px 11px}
  aspect-ratio:9/16
 }
 #sheet.short:not(.wide){height:100dvh}
+.wall{display:grid;gap:4px;margin:12px;padding:20px;background:#233659;color:#d4e4ff}
+.wall strong{font:700 21px system-ui;letter-spacing:0;color:white}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -273,6 +275,90 @@ function bindAudio(frame,button,steps,play,recover,sound){
  frame.onload=()=>send('listening')
  stopAudioTest=()=>{cancelPending();window.removeEventListener('message',receive);frame.onload=null}
 }
+function bindVK(f,audio,steps,play,swap,owner,id){
+ const params=new URLSearchParams({oid:owner,id,autoplay:'1',hd:'2',js_api:'1',mute:'0'})
+ const trace=$('trace')
+ let origin,ready,active,muted,volume,time,duration,initTimer,hinted=false,blocked=false
+ const log=text=>{trace.textContent=[...trace.textContent.split(' · ').filter(Boolean).slice(-7),text].join(' · ')}
+ function send(method,options={}){
+  f.contentWindow?.postMessage({method,...options},origin)
+ }
+ function render(){
+  if(active)play.show('Пауза','M6 5h4v14H6zM14 5h4v14h-4z')
+  else play.show('Воспроизвести','M7 4L20 12 7 20Z')
+  const audible=!muted&&volume>0
+  audio.setAttribute('aria-pressed',String(audible))
+  audio.title=audible?'Выключить звук':'Включить звук'
+  audio.setAttribute('aria-label',audio.title)
+  if(audible||!active)audio.classList.remove('hint')
+  else if(!hinted){hinted=true;audio.classList.add('hint')}
+ }
+ function sound(on){
+  muted=!on
+  if(on){if(!volume)volume=1;send('set_volume',{volume});send('unmute')}
+  else send('mute')
+  render()
+ }
+ function receive(e){
+  if(e.source!==f.contentWindow||e.origin!==origin||!e.data||typeof e.data!=='object')return
+  const d=e.data
+  if(!d.event)return
+  if(d.event==='error'){log('Ошибка VK '+Number(d.errorCode));return}
+  if(d.event==='autoplaySoundProhibited'){blocked=true;muted=true;log('Автозвук заблокирован')}
+  if(d.event==='inited'&&!ready){
+   ready=true;clearInterval(initTimer);log('VK подключён')
+   for(const b of [play,audio,...steps])b.disabled=false
+   if(allowStart&&!document.hidden){
+    if(!blocked)sound(true)
+    if(d.state!=='playing')send('play')
+   }else send('pause')
+  }
+  if(Number.isFinite(d.time))time=d.time
+  if(d.duration>0)duration=d.duration
+  if(Number.isFinite(d.volume))volume=d.volume
+  if(typeof d.muted==='boolean')muted=d.muted
+  if(['started','resumed'].includes(d.event)||d.state==='playing')active=true
+  if(['paused','ended'].includes(d.event)||['paused','ended'].includes(d.state))active=false
+  if(d.event==='autoplaySoundProhibited')muted=true
+  if(['paused','started','resumed','ended','volumechange'].includes(d.event))log(d.event==='volumechange'?(muted||!volume?'звук выкл':'звук вкл'):d.event)
+  render()
+ }
+ function init(){
+  clearInterval(initTimer)
+  let attempts=0
+  const connect=()=>{
+   if(ready||!f.isConnected||f.dataset.stopped){clearInterval(initTimer);return}
+   if(++attempts>12){clearInterval(initTimer);log('Нет ответа VK');return}
+   send('init')
+  }
+  initTimer=setInterval(connect,500)
+  connect()
+ }
+ function load(primary){
+  delete f.dataset.stopped;$('resumeVK')?.remove()
+  origin='https://'+(primary?'vkvideo.ru':'vk.com')
+  clearInterval(initTimer)
+  ready=active=blocked=false;time=0;duration=Infinity;volume=1;muted=true
+  for(const b of [play,audio,...steps])b.disabled=true
+  render()
+  f.onload=init
+  f.src=origin+'/video_ext.php?'+params
+  swap.textContent=primary?'Другой плеер':'Вернуть плеер'
+  swap.onclick=()=>load(!primary)
+  log(primary?'vkvideo.ru':'vk.com')
+ }
+ f.pauseFromApp=()=>{if(!ready)return false;send('pause');active=false;render();return true}
+ play.onclick=()=>{allowStart=true;send(active?'pause':'play');active=!active;render()}
+ audio.onclick=()=>{hinted=true;sound(muted||!volume)}
+ for(const step of steps)step.onclick=()=>{
+  time=Math.max(0,Math.min(time+Number(step.value),duration-0.5))
+  send('seek',{time})
+ }
+ window.addEventListener('message',receive)
+ load(true)
+ stopAudioTest=()=>{clearInterval(initTimer);f.onload=null;window.removeEventListener('message',receive)}
+}
+
 function pauseMedia(){
  allowStart=false
  player.querySelector('video')?.pause()
@@ -280,7 +366,7 @@ function pauseMedia(){
  if(!frame)return
  if(frame.title==='YouTube'){
   frame.pauseFromApp?.()
- }else if(!frame.dataset.stopped){
+ }else if(!frame.pauseFromApp?.()&&!frame.dataset.stopped){
   frame.dataset.stopped='1'
   const src=frame.src
   frame.src='about:blank'
@@ -317,7 +403,7 @@ sheet.classList.toggle('short',vertical)
 if(vertical)tg?.expand()
 x.open=true;draw();sheet.showModal();sheet.scrollTop=0;$('title').textContent=isShort(x)?'YouTube Shorts':source(x);bookmark($('save'),x)
 let d=x.url==='demo';$('original').hidden=$('send').hidden=d;$('original').href=x.url
-$('mini').hidden=source(x)==='Пост VK'
+$('mini').hidden=false
 function share(dest,caption=''){
  const query=new URLSearchParams({url:dest})
  if(caption)query.set('text',caption)
@@ -330,14 +416,24 @@ $('mini').onclick=()=>{
 }
 $('info').textContent=d?'Локальная проверка · без сети':source(x)==='Пост VK'?'Для чтения поста откройте оригинал.':'Если плеер недоступен, откройте оригинал.'
 if(d){player.innerHTML='<video controls playsinline autoplay muted loop src="demo.mp4"></video>';return}
+$('original').className=''
 $('original').textContent=source(x).includes('VK')?'Открыть в VK ↗':'Оригинал ↗'
 if(source(x)==='Пост VK'){
- $('info').textContent='Запись откроется в VK. Для закрытых сообществ нужен доступ.'
+ const card=document.createElement('a')
+ card.className='wall'
+ card.href=x.url;card.target='_blank';card.rel='noopener'
+ const [owner,id]=new URL(x.url).pathname.slice(5).split('_')
+ const label=document.createElement('strong')
+ label.textContent='Запись №'+id
+ const sub=document.createElement('span')
+ sub.textContent=(owner.startsWith('-')?'Сообщество ':'Страница ')+owner.replace('-','')
+ card.append(label,sub)
+ player.replaceChildren(card)
+ $('info').textContent='Текст и вложения откроются в VK. Может потребоваться вход.'
+ $('original').className='blue'
  return
 }
 let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title=source(x)
-if(source(x)==='YouTube'){
-const path='/embed/'+u.pathname.split('/').pop()+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
 const audio=document.createElement('button');audio.className='sound'
 audio.onanimationend=()=>audio.classList.remove('hint')
 audio.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.3 9.3 0 0 1 0 13"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>'
@@ -359,6 +455,10 @@ diagnostic.id='diagnostic'
 diagnostic.innerHTML='<summary>Диагностика · R3</summary><small id="trace" style="color:white"></small>'
 $('actions').after(diagnostic)
 const swap=document.createElement('button')
+swap.id='swap';$('actions').append(swap)
+$('info').replaceChildren(controls)
+if(source(x)==='YouTube'){
+const path='/embed/'+u.pathname.split('/').pop()+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
 f.referrerPolicy='strict-origin-when-cross-origin'
 const sound={wanted:true}
 function load(privacy,resumeAt){
@@ -379,33 +479,14 @@ function load(privacy,resumeAt){
  swap.onclick=()=>load(!privacy)
 }
 load(true)
-$('info').replaceChildren(controls);swap.id='swap';$('actions').append(swap)
+
 }
 else{
  const [owner,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_')
- const params=new URLSearchParams({oid:owner,id,autoplay:'1',hd:'2'})
  f.referrerPolicy='strict-origin-when-cross-origin'
  f.allowFullscreen=true
- const swap=document.createElement('button')
- const full=iconButton('full')
- cleanupScreen=bindScreen(full)
- const group=document.createElement('span')
- group.className='transport'
- group.append(full)
- function loadVK(primary){
-  delete f.dataset.stopped; $('resumeVK')?.remove()
-  f.src='https://'+(primary?'vkvideo.ru':'vk.com')+'/video_ext.php?'+params
-  swap.textContent=primary?'Другой плеер':'Вернуть плеер'
-  swap.onclick=()=>loadVK(!primary)
- }
- loadVK(true)
- const direct=$('original').cloneNode(true)
- direct.removeAttribute('id')
- direct.hidden=false
- direct.className='blue'
- direct.textContent='В VK ↗'
- $('original').hidden=true
- $('info').replaceChildren(direct,swap,group)
+ diagnostic.querySelector('summary').textContent='Диагностика · VK 1'
+ bindVK(f,audio,steps,play,swap,owner,id)
 }
 player.replaceChildren(f)}
 function encode(s){return btoa(s).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')}
