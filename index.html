@@ -22,6 +22,13 @@ dialog button,dialog a{padding:9px 11px}
 .wide>section{display:none}
 .wide #stage{padding-top:var(--tg-content-safe-area-inset-top,48px);padding-bottom:var(--tg-content-safe-area-inset-bottom,8px)}
 @media(max-width:300px){.transport{gap:4px}.transport button{width:42px;height:42px}}
+@keyframes soundHint{
+ 0%{box-shadow:0 0 0 0 rgba(87,145,255,.82)}
+ 100%{box-shadow:0 0 0 8px rgba(87,145,255,0)}
+}
+@media (prefers-reduced-motion:no-preference){
+ .sound.hint[aria-pressed=false]{animation:soundHint 1s ease-out 3}
+}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -116,6 +123,7 @@ function bindAudio(frame,button,steps,play,recover,sound){
  }
  let playing=false
  function setPlaying(value){
+  if(!value)button.classList.remove("hint")
   playing=value
   if(value)play.show('Пауза','M6 5h4v14H6zM14 5h4v14h-4z')
   else play.show('Воспроизвести','M7 4L20 12 7 20Z')
@@ -158,6 +166,7 @@ function bindAudio(frame,button,steps,play,recover,sound){
  let muted=true,volume=100
  function render(){
   const audible=!muted&&volume>0
+  if(audible)button.classList.remove("hint")
   button.setAttribute('aria-pressed',String(audible))
   button.title=audible?'Выключить звук':'Включить звук'
   button.setAttribute('aria-label',button.title)
@@ -220,7 +229,6 @@ function bindAudio(frame,button,steps,play,recover,sound){
    if(pending===active)cancelPending()
    if(pending===null)setPlaying(active)
   }
-  if(state===1)started=true
   if(typeof data.info?.muted==='boolean'||typeof data.info?.volume==='number'){
    if(typeof data.info.muted==='boolean'&&muted!==data.info.muted){
     log(data.info.muted?'звук выкл':'звук вкл')
@@ -230,8 +238,17 @@ function bindAudio(frame,button,steps,play,recover,sound){
    volume=data.info.volume??volume
    render()
   }
+  if(state===1&&!started){
+   started=true
+   if(!sound.prompted&&sound.wanted&&allowStart&&!document.hidden&&(blocked||muted||volume===0)){
+    button.classList.add('hint')
+   }
+   sound.prompted=true
+  }
  }
  button.onclick=()=>{
+  button.classList.remove('hint')
+  sound.prompted=true
   blocked=false
   sound.wanted=muted||volume===0
   if(!sound.wanted){command('mute');muted=true}
@@ -289,6 +306,7 @@ let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fulls
 if(source(x)==='YouTube'){
 const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
 const audio=document.createElement('button');audio.className='sound'
+audio.onanimationend=()=>audio.classList.remove('hint')
 audio.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.3 9.3 0 0 1 0 13"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>'
 const controls=document.createElement('span')
 controls.className='transport'
