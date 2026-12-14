@@ -1,0 +1,1 @@
+{"name":"see.it","short_name":"see.it","start_url":"./","display":"standalone","icons":[{"src":"mark.svg","sizes":"any","type":"image/svg+xml"}],"share_target":{"action":"./","method":"GET","params":{"text":"text","url":"url"}}}
