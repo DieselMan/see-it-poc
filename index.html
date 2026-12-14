@@ -15,6 +15,13 @@ dialog button,dialog a{padding:9px 11px}
 .transport button:active{transform:scale(.94)}
 .transport button:focus-visible{outline:2px solid white;outline-offset:2px}
 .sound[aria-pressed=true] .cross,.sound[aria-pressed=false] .waves{display:none}
+#stage:fullscreen,.wide #stage{display:flex;flex-direction:column;background:black;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#stage:fullscreen #player,.wide #player{flex:1;min-height:0}
+#stage:fullscreen iframe,.wide iframe{height:100%;margin:0}
+.wide{padding:0;max-height:100dvh;height:100dvh;overflow:hidden}
+.wide>section{display:none}
+.wide #stage{padding-top:var(--tg-content-safe-area-inset-top,48px);padding-bottom:var(--tg-content-safe-area-inset-bottom,8px)}
+@media(max-width:300px){.transport{gap:4px}.transport button{width:42px;height:42px}}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -22,7 +29,7 @@ dialog button,dialog a{padding:9px 11px}
 <p id=msg role=status></p>
 <nav id=tabs></nav><main id=list></main>
 <details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Кнопка «Через see.it» создаёт ссылку на @seeit_perview_bot для запуска в компактном режиме. Используйте публичные видео.</p><p><button id=clear>Очистить локальную ленту</button></p></details>
-<dialog id=sheet><section><b id=title></b><button onclick="sheet.close()">Закрыть ×</button></section><div id=player></div><p id=info></p><section><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button><button class=blue id=mini>Через see.it</button></section></dialog>
+<dialog id=sheet><section><b id=title></b><button onclick="sheet.close()">Закрыть ×</button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions><a id=original target=_blank rel=noopener>Оригинал ↗</a><button id=save></button><button class=blue id=send>Telegram ↗</button><button class=blue id=mini>Через see.it</button></section></dialog>
 <script>
 const $=s=>document.getElementById(s), sheet=$('sheet'),player=$('player'),msg=$('msg')
 function parse(s){
@@ -56,7 +63,60 @@ bookmark(a.lastChild.lastChild,x);list.append(a)}
 if(!list.children.length)list.textContent='Здесь пока пусто'}
 function bookmark(b,x){b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
 let tg,stopAudioTest=()=>{},allowStart=false
-function bindAudio(frame,button,steps){
+function iconButton(name){
+ const b=document.createElement('button')
+ b.className=name
+ b.show=(label,path)=>{
+  if(b.title===label)return
+  b.title=label;b.setAttribute('aria-label',label)
+  b.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="'+(name==='play'?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>'
+ }
+ return b
+}
+function bindScreen(b){
+ const stage=$('stage')
+ function update(){
+  const full=document.fullscreenElement===stage||sheet.classList.contains('wide')
+  if(full)b.show('Свернуть видео','M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5')
+  else b.show('На весь экран','M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5')
+ }
+ function change(){sheet.classList.toggle('wide',!!tg?.isFullscreen);update()}
+ function failed(){tg?.expand();sheet.classList.add('wide');update()}
+ function leave(){
+  if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
+  if(sheet.classList.contains('wide')&&tg?.isFullscreen)tg.exitFullscreen()
+  sheet.classList.remove('wide');update()
+ }
+ b.onclick=async()=>{
+  if(document.fullscreenElement||sheet.classList.contains('wide'))return leave()
+  if(document.fullscreenEnabled&&stage.requestFullscreen){
+   try{await stage.requestFullscreen();return}catch{}
+  }
+  if(tg?.isVersionAtLeast('8.0'))tg.requestFullscreen()
+  else failed()
+ }
+ document.addEventListener('fullscreenchange',update)
+ function connect(){tg?.onEvent('fullscreenChanged',change);tg?.onEvent('fullscreenFailed',failed)}
+ connect();window.addEventListener('telegramready',connect)
+ update()
+ return ()=>{
+  window.removeEventListener('telegramready',connect)
+  document.removeEventListener('fullscreenchange',update)
+  tg?.offEvent('fullscreenChanged',change)
+  tg?.offEvent('fullscreenFailed',failed)
+  leave()
+ }
+}
+let cleanupScreen=()=>{}
+function bindAudio(frame,button,steps,play){
+ let playing=false
+ function setPlaying(value){
+  playing=value
+  if(value)play.show('Пауза','M6 5h4v14H6zM14 5h4v14h-4z')
+  else play.show('Воспроизвести','M7 4L20 12 7 20Z')
+ }
+ setPlaying(false);play.disabled=true
+ play.onclick=()=>{clearTimeout(timer);command(playing?'pauseVideo':'playVideo')}
  const origin=new URL(frame.src).origin
  let muted=true,volume=100
  function render(){
@@ -101,7 +161,7 @@ function bindAudio(frame,button,steps){
   }
   if(data.info?.duration>0)duration=data.info.duration
   if(data.event==='onReady'&&!ready){
-   ready=true;button.disabled=false;steps.forEach(step=>step.disabled=false)
+   ready=true;play.disabled=false;button.disabled=false;steps.forEach(step=>step.disabled=false)
    command('addEventListener','onAutoplayBlocked')
    command('addEventListener','onStateChange')
    if(allowStart&&!document.hidden){
@@ -112,6 +172,7 @@ function bindAudio(frame,button,steps){
   }
   if(data.event==='onAutoplayBlocked')fallback()
   const state=data.event==='onStateChange'?data.info:data.info?.playerState
+  if([0,1,2,5].includes(state))setPlaying(state===1)
   if(state===1){started=true;clearTimeout(timer)}
   if(typeof data.info?.muted==='boolean'||typeof data.info?.volume==='number'){
    muted=data.info.muted??muted
@@ -150,11 +211,13 @@ if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
  sdk.onload=()=>{
   tg=window.Telegram?.WebApp
   tg?.onEvent('deactivated',pauseMedia)
-  tg?.ready()
+  tg?.ready();window.dispatchEvent(new Event('telegramready'))
  }
  document.head.append(sdk)
 }
 sheet.onclose=()=>{
+ cleanupScreen();cleanupScreen=()=>{}
+ $('swap')?.remove()
  stopAudioTest()
  player.replaceChildren()
  if(payload){payload=null;tg?.close()}
@@ -185,17 +248,19 @@ const steps=[-10,10].map(delta=>{
  step.setAttribute('aria-label',step.title)
  return step
 })
-controls.append(...steps,audio)
+const play=iconButton('play'),full=iconButton('full')
+controls.append(play,full,...steps,audio)
+cleanupScreen=bindScreen(full)
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
 function load(privacy){
  f.src='https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path
- stopAudioTest();allowStart=true;bindAudio(f,audio,steps)
+ stopAudioTest();allowStart=true;bindAudio(f,audio,steps,play)
  swap.textContent=privacy?'Другой плеер':'Вернуть плеер'
  swap.onclick=()=>load(!privacy)
 }
 load(true)
-$('info').replaceChildren(swap,controls)
+$('info').replaceChildren(controls);swap.id='swap';$('actions').append(swap)
 }
 else{let [o,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_');f.src='https://vk.com/video_ext.php?oid='+o+'&id='+id+'&autoplay=1'}
 player.replaceChildren(f)}
