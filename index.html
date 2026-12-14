@@ -510,9 +510,14 @@ sheet.onclose=()=>{
  player.replaceChildren()
  if(payload){payload=null;tg?.close()}
 }
+const vkEndpoint='https://subscribe-precinct-bulldozer.ngrok-free.dev'
+function describeVK(node,meta){
+ node.dataset.caption=meta.title||''
+ node.dataset.author=meta.author||''
+}
 async function previewPost(x,card){
  const local=location.hostname==='127.0.0.1'
- const endpoint=local?'':'https://subscribe-precinct-bulldozer.ngrok-free.dev'
+ const endpoint=local?'':vkEndpoint
  const res=await fetch(endpoint+'/post/'+new URL(x.url).pathname.slice(5),{
   headers:local?{}:{'ngrok-skip-browser-warning':'1'},credentials:'omit',
   referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8500)
@@ -522,6 +527,7 @@ async function previewPost(x,card){
  if(!card.isConnected||!sheet.open||!(p.text||p.photos.length||p.videos.length))return
  const box=document.createElement('div')
  box.className='post'
+ describeVK(box,p)
  function add(tag,text,parent=box){
  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
  }
@@ -580,7 +586,9 @@ function share(dest,caption=''){
 $('send').onclick=()=>share(x.url)
 $('mini').onclick=()=>{
  const link='https://t.me/seeit_perview_bot?startapp='+(d?'demo':encode(x.url))
- share(link,[player.querySelector('iframe')?.dataset.caption,$('title').textContent].filter(Boolean).join(' · '))
+ const meta=player.querySelector('iframe,.post')?.dataset
+ const label=[$('title').textContent,meta?.author].filter(Boolean).join(' · ')
+ share(link,[meta?.caption,label].filter(Boolean).join(source(x).includes('VK')?'\n':' · '))
 }
 $('info').textContent=d?'Локальная проверка · без сети':source(x)==='Пост VK'?'Для чтения поста откройте оригинал.':'Если плеер недоступен, откройте оригинал.'
 if(d){player.innerHTML='<video controls playsinline autoplay muted loop src="demo.mp4"></video>';return}
@@ -661,6 +669,11 @@ else{
  f.referrerPolicy='strict-origin-when-cross-origin'
  f.allowFullscreen=true
  diagnostic.querySelector('summary').textContent='Диагностика VK'
+ const type=u.pathname.startsWith('/clip')?'clip':'video'
+ fetch(vkEndpoint+'/meta/'+type+'/'+owner+'_'+id,{
+  headers:{'ngrok-skip-browser-warning':'1'},credentials:'omit',
+  referrerPolicy:'no-referrer',signal:AbortSignal.timeout(4500)
+ }).then(async r=>{if(r.ok)describeVK(f,await r.json())}).catch(()=>{})
  bindVK(f,audio,steps,play,swap,owner,id)
 }
 player.replaceChildren(f)}
