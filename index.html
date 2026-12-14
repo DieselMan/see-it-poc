@@ -7,6 +7,12 @@ dialog section,#info{padding-inline:12px}
 dialog iframe,dialog video{display:block;border-radius:0;margin:6px 0}
 .mini dialog{width:100%;border-radius:0}
 dialog button,dialog a{padding:9px 11px}
+#info{align-items:center}
+.sound{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;background:#2563ff;color:white;touch-action:manipulation}
+.sound:disabled{opacity:.55}
+.sound:active{transform:scale(.94)}
+.sound:focus-visible{outline:2px solid white;outline-offset:2px}
+.sound[aria-pressed=true] .cross,.sound[aria-pressed=false] .waves{display:none}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -50,6 +56,15 @@ function bookmark(b,x){b.textContent=x.saved?'✓ Отложено':'+ Позж�
 let tg,stopAudioTest=()=>{},allowStart=false
 function bindAudio(frame,button){
  const origin=new URL(frame.src).origin
+ let muted=true,volume=100
+ function render(){
+  const audible=!muted&&volume>0
+  button.setAttribute('aria-pressed',String(audible))
+  button.title=audible?'Выключить звук':'Включить звук'
+  button.setAttribute('aria-label',button.title)
+ }
+ button.disabled=true
+ render()
  let started=false,retry=false,timer,ready=false
  function send(event,func,args=[]){
   frame.contentWindow?.postMessage(JSON.stringify({event,func,args,id:1}),origin)
@@ -60,7 +75,7 @@ function bindAudio(frame,button){
   retry=true
   command('mute')
   command('playVideo')
-  button.hidden=false
+  muted=true;render()
  }
  function receive(e){
   if(e.origin!==origin||e.source!==frame.contentWindow)return
@@ -68,7 +83,7 @@ function bindAudio(frame,button){
   try{data=JSON.parse(e.data)}catch{return}
   if(!data)return
   if(data.event==='onReady'&&!ready){
-   ready=true
+   ready=true;button.disabled=false
    command('addEventListener','onAutoplayBlocked')
    command('addEventListener','onStateChange')
    if(allowStart&&!document.hidden){
@@ -80,9 +95,22 @@ function bindAudio(frame,button){
   if(data.event==='onAutoplayBlocked')fallback()
   const state=data.event==='onStateChange'?data.info:data.info?.playerState
   if(state===1){started=true;clearTimeout(timer)}
-  if(typeof data.info?.muted==='boolean')button.hidden=!data.info.muted
+  if(typeof data.info?.muted==='boolean'||typeof data.info?.volume==='number'){
+   muted=data.info.muted??muted
+   volume=data.info.volume??volume
+   render()
+  }
  }
- button.onclick=()=>{clearTimeout(timer);command('unMute');command('playVideo')}
+ button.onclick=()=>{
+  clearTimeout(timer)
+  if(!muted&&volume>0){command('mute');muted=true}
+  else{
+   if(volume===0){volume=50;command('setVolume',volume)}
+   command('unMute');muted=false
+   if(!started&&allowStart)command('playVideo')
+  }
+  render()
+ }
  window.addEventListener('message',receive)
  frame.onload=()=>send('listening')
  stopAudioTest=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.onload=null}
@@ -127,12 +155,13 @@ if(source(x)==='Пост VK')return
 let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title=source(x)
 if(source(x)==='YouTube'){
 const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&mute=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
-const audio=document.createElement('button');audio.textContent='Включить звук';audio.className='blue';audio.hidden=true
+const audio=document.createElement('button');audio.className='sound'
+audio.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.3 9.3 0 0 1 0 13"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>'
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
 function load(privacy){
  f.src='https://www.'+(privacy?'youtube-nocookie.com':'youtube.com')+path
- stopAudioTest();allowStart=true;audio.hidden=true;bindAudio(f,audio)
+ stopAudioTest();allowStart=true;bindAudio(f,audio)
  swap.textContent=privacy?'Другой плеер':'Вернуть плеер'
  swap.onclick=()=>load(!privacy)
 }
