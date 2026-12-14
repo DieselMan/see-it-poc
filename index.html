@@ -116,7 +116,25 @@ function bindAudio(frame,button,steps,play){
   else play.show('Воспроизвести','M7 4L20 12 7 20Z')
  }
  setPlaying(false);play.disabled=true
- play.onclick=()=>{clearTimeout(timer);command(playing?'pauseVideo':'playVideo')}
+ let pending=null,retryTimer,expiry
+ function cancelPending(){
+  clearTimeout(retryTimer);clearTimeout(expiry);pending=null
+ }
+ function requestPlayback(value){
+  clearTimeout(timer);cancelPending()
+  pending=value
+  setPlaying(value)
+  const action=value?'playVideo':'pauseVideo'
+  command(action)
+  if(value){
+   retryTimer=setTimeout(()=>{
+    if(pending&&allowStart&&sheet.open&&!document.hidden)command('playVideo')
+   },550)
+  }
+  expiry=setTimeout(()=>{cancelPending();setPlaying(false)},2400)
+ }
+ play.onclick=()=>{allowStart=true;requestPlayback(!playing)}
+ frame.pauseFromApp=()=>requestPlayback(false)
  const origin=new URL(frame.src).origin
  let muted=true,volume=100
  function render(){
@@ -170,9 +188,17 @@ function bindAudio(frame,button,steps,play){
     timer=setTimeout(fallback,3000)
    }
   }
-  if(data.event==='onAutoplayBlocked')fallback()
+  if(data.event==='onAutoplayBlocked'){
+   if(pending===true&&allowStart&&!muted&&!document.hidden){
+    muted=true;render();command('mute');command('playVideo')
+   }else if(pending===null)fallback()
+  }
   const state=data.event==='onStateChange'?data.info:data.info?.playerState
-  if([0,1,2,5].includes(state))setPlaying(state===1)
+  if([0,1,2,5].includes(state)){
+   const active=state===1
+   if(pending===active)cancelPending()
+   if(pending===null)setPlaying(active)
+  }
   if(state===1){started=true;clearTimeout(timer)}
   if(typeof data.info?.muted==='boolean'||typeof data.info?.volume==='number'){
    muted=data.info.muted??muted
@@ -192,7 +218,7 @@ function bindAudio(frame,button,steps,play){
  }
  window.addEventListener('message',receive)
  frame.onload=()=>send('listening')
- stopAudioTest=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.onload=null}
+ stopAudioTest=()=>{cancelPending();clearTimeout(timer);window.removeEventListener('message',receive);frame.onload=null}
 }
 function pauseMedia(){
  allowStart=false
@@ -200,7 +226,7 @@ function pauseMedia(){
  const frame=player.querySelector('iframe')
  if(!frame)return
  if(frame.title==='YouTube'){
-  frame.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),new URL(frame.src).origin)
+  frame.pauseFromApp?.()
  }
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseMedia()})
