@@ -41,7 +41,30 @@ a.lastChild.firstChild.textContent=x.who+(x.open?' · открыто':'')
 bookmark(a.lastChild.lastChild,x);list.append(a)}
 if(!list.children.length)list.textContent='Здесь пока пусто'}
 function bookmark(b,x){b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
-sheet.onclose=()=>player.replaceChildren()
+let tg
+function pauseMedia(){
+ player.querySelector('video')?.pause()
+ const frame=player.querySelector('iframe')
+ if(!frame)return
+ if(frame.title==='YouTube'){
+  frame.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),new URL(frame.src).origin)
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseMedia()})
+if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
+ const sdk=document.createElement('script')
+ sdk.src='https://telegram.org/js/telegram-web-app.js?65'
+ sdk.onload=()=>{
+  tg=window.Telegram?.WebApp
+  tg?.onEvent('deactivated',pauseMedia)
+  tg?.ready()
+ }
+ document.head.append(sdk)
+}
+sheet.onclose=()=>{
+ player.replaceChildren()
+ if(payload){payload=null;tg?.close()}
+}
 function watch(x){
 x.open=true;draw();sheet.showModal();$('title').textContent=source(x);bookmark($('save'),x)
 let d=x.url==='demo';$('original').hidden=$('send').hidden=d;$('original').href=x.url
@@ -54,7 +77,7 @@ if(d){player.innerHTML='<video controls playsinline autoplay muted loop src="dem
 if(source(x)==='Пост VK')return
 let u=new URL(x.url),f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title=source(x)
 if(source(x)==='YouTube'){
-const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&start='+(u.searchParams.get('t')||0)
+const path='/embed/'+u.pathname.slice(1)+'?playsinline=1&autoplay=1&mute=1&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&start='+(u.searchParams.get('t')||0)
 const swap=document.createElement('button')
 f.referrerPolicy='strict-origin-when-cross-origin'
 function load(privacy){
@@ -63,7 +86,7 @@ function load(privacy){
  swap.onclick=()=>load(!privacy)
 }
 load(true)
-$('info').replaceChildren(swap)
+$('info').replaceChildren('Старт без звука. Если видео на паузе, нажмите ▶. ',swap)
 }
 else{let [o,id]=u.pathname.replace(/^\/(video|clip)/,'').split('_');f.src='https://vk.com/video_ext.php?oid='+o+'&id='+id+'&autoplay=1'}
 player.replaceChildren(f)}
