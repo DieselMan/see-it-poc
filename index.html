@@ -99,6 +99,10 @@ html:has(#sheet[open]),body:has(#sheet[open]){overflow:hidden;background:#10131b
 #info .igLink{color:#fff;background:#2563ff}
 #stage:has(.igLink){display:grid;grid-template-rows:max-content 1fr;grid-template-columns:minmax(0,1fr)}
 #info:has(.igLink){justify-content:center;align-content:center;margin:0;padding-block:12px}
+#savedNote{position:absolute;bottom:calc(100% + 6px);left:4%;width:92%;padding:12px;background:#273756;color:white;border-radius:14px;text-align:center;pointer-events:none}
+#save:disabled{opacity:.6}
+#save span{font-size:13px}
+#list .syncStatus{color:#394967;display:flex;align-items:center;justify-content:space-between;margin:10px 0;gap:6px}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
@@ -106,7 +110,7 @@ html:has(#sheet[open]),body:has(#sheet[open]){overflow:hidden;background:#10131b
 <p id=msg role=status></p>
 <nav id=tabs></nav><main id=list></main>
 <details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Кнопка «Через see.it» создаёт ссылку на @seeit_perview_bot для запуска в компактном режиме. Используйте публичные видео.</p><p><button id=clear>Очистить локальную ленту</button></p></details>
-<dialog id=sheet><section class="sheetTop"><b id=title></b><button id=dismiss aria-label="Закрыть" onclick="sheet.close()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions>
+<dialog id=sheet><section class="sheetTop"><b id=title></b><button id=dismiss aria-label="Закрыть" onclick="sheet.close()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions><div id=savedNote role=status hidden></div>
 <button id=save><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg><span></span></button>
 <button id=mini><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10l7 3 4 8 7-18ZM10 13l11-10"/></svg>Поделиться</button>
 <button id=more aria-label="Ещё" aria-controls=options aria-expanded=false><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.2M12 12h.2M19 12h.2"/></svg></button>
@@ -140,17 +144,26 @@ function insert(url,who){if(!url||items.some(x=>x.url===url))return false;items.
 function draw(){
 localStorage.seeit1=JSON.stringify(items)
 $('count').textContent=items.length+' в ленте · '+items.filter(x=>!x.open).length+' не открыто'
-$('tabs').replaceChildren(...['Все','Не открыто','Позже','VK','YouTube','Instagram'].map((s,i)=>{let b=document.createElement('button');b.textContent=s;b.className=i===tab?'active':'';b.onclick=()=>{tab=i;draw()};return b}))
+$('tabs').replaceChildren(...['Все','Не открыто','Сохранённое','VK','YouTube','Instagram'].map((s,i)=>{let b=document.createElement('button');b.textContent=s;b.className=i===tab?'active':'';b.onclick=()=>{tab=i;draw();if(i===2)refreshSaved()};return b}))
 let list=$('list');list.replaceChildren()
-for(let x of items.filter(x=>[true,!x.open,x.saved,source(x).includes('VK'),source(x)==='YouTube',instagram(x)][tab])){
+const shown=tab===2?savedList():items.filter(x=>[true,!x.open,false,source(x).includes('VK'),source(x)==='YouTube',instagram(x)][tab])
+if(tab===2&&telegramMode){
+ const status=document.createElement('div')
+ status.className='syncStatus'
+ status.textContent=syncError||(fetching?'Синхронизация…':items.some(x=>x.saved&&x.url!=='demo'&&!cloud.has(x.url))?'«Перенести» добавит местную закладку в Telegram':'Сохранено в Telegram · '+cloud.size)
+ const refresh=document.createElement('button')
+ refresh.textContent='Обновить';refresh.disabled=fetching||changing;refresh.onclick=refreshSaved
+ status.append(refresh);list.append(status)
+}
+for(let x of shown){
 let a=document.createElement('article')
 a.innerHTML='<button><em>▶</em><span><b></b><small></small></span></button><footer><small></small><button></button></footer>'
 let b=a.firstChild;b.onclick=()=>watch(x);if(x.url==='demo')b.className='hero'
 if(source(x)==='Пост VK'||source(x)==='Пост Instagram')b.querySelector('em').textContent='↗'
-b.querySelector('b').textContent=source(x);b.querySelector('small').textContent=x.url==='demo'?'Проверить просмотрщик':x.url.slice(8)
+b.querySelector('b').textContent=(tab===2&&cloud.get(x.url)?.title)||source(x);b.querySelector('small').textContent=x.url==='demo'?'Проверить просмотрщик':x.url.slice(8)
 a.lastChild.firstChild.textContent=x.who+(x.open?' · открыто':'')
 bookmark(a.lastChild.lastChild,x);list.append(a)}
-if(!list.children.length)list.textContent='Здесь пока пусто'}
+if(!shown.length&&!fetching&&!syncError)list.append('Здесь пока пусто')}
 function menu(open){
  $('options').hidden=!open
  $('more').setAttribute('aria-expanded',String(open))
@@ -160,13 +173,95 @@ document.addEventListener('click',e=>{
  if(!e.target.closest('#more,#diagnostic'))menu(false)
 })
 sheet.oncancel=e=>{if(!$('options').hidden){e.preventDefault();menu(false);$('more').focus()}}
+const telegramMode=new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')
+let closeAfterWrite=false,activeItem=null,cloud=new Map(),fetching=false,changing=false,syncError='',revision=0
+function keyFor(url){return 'si1_'+encode(url)}
+function localOnly(x){return !telegramMode||x.url==='demo'}
+function isSaved(x){return localOnly(x)?!!x.saved:cloud.has(x.url)}
+function savedList(){
+ const here=items.filter(x=>x.saved&&!cloud.has(x.url))
+ return [...cloud.values()].sort((a,b)=>b.time-a.time).map(r=>items.find(x=>x.url===r.url)||{url:r.url,who:'Telegram'}).concat(here)
+}
+function updateButtons(){
+ draw()
+ if(sheet.open&&activeItem)bookmark($('save'),activeItem)
+}
+function feedback(text){
+ const note=$('savedNote')
+ note.textContent=text;note.hidden=false
+ clearTimeout(feedback.timer)
+ feedback.timer=setTimeout(()=>note.hidden=true,3200)
+}
+function storage(method,...params){
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('timeout')),10000)
+  try{
+   tg.CloudStorage[method](...params,(err,result)=>{
+    clearTimeout(timer)
+    if(err)reject(Error('storage'));else resolve(result)
+   })
+  }catch(e){clearTimeout(timer);reject(e)}
+ })
+}
+async function refreshSaved(){
+ if(!telegramMode||changing)return
+ if(!tg?.CloudStorage){syncError='Откройте в актуальной версии Telegram';updateButtons();return}
+ const token=++revision
+ fetching=true;syncError='';updateButtons()
+ try{
+  const keys=(await storage('getKeys')).filter(k=>k.startsWith('si1_'))
+  const next=new Map()
+  for(let i=0;i<keys.length;i+=50){
+   const part=keys.slice(i,i+50)
+   const values=await storage('getItems',part)
+   for(const k of part){
+    try{
+     const r=JSON.parse(values[k])
+     if(typeof r.url==='string'&&parse(r.url)===r.url&&keyFor(r.url)===k&&Number.isFinite(r.time))next.set(r.url,r)
+    }catch{}
+   }
+  }
+  if(token===revision)cloud=next
+ }catch{if(token===revision)syncError='Не удалось обновить сохранённое'}
+ finally{if(token===revision){fetching=false;updateButtons()}}
+}
+async function toggleSaved(x){
+ if(localOnly(x)){x.saved=!x.saved;updateButtons();return}
+ if(changing||fetching)return
+ if(!tg?.CloudStorage){feedback('Подключение к Telegram недоступно');return}
+ if(syncError){await refreshSaved();feedback(syncError||'Обновлено. Проверьте закладку.');return}
+ const remove=cloud.has(x.url),key=keyFor(x.url)
+ const meta=sheet.open&&activeItem?.url===x.url?player.querySelector('iframe,.post')?.dataset:null
+ const row={url:x.url,time:Date.now(),title:(meta?.caption||'').slice(0,200),author:(meta?.author||'').slice(0,160)}
+ changing=true;updateButtons()
+ try{
+  const ok=remove?await storage('removeItem',key):await storage('setItem',key,JSON.stringify(row))
+  if(ok!==true)throw Error('not confirmed')
+  if(remove)cloud.delete(x.url);else cloud.set(x.url,row)
+  const old=items.find(r=>r.url===x.url)
+  if(old)delete old.saved
+  feedback(remove?'Убрано из сохранённого':'Сохранено в see.it')
+ }catch{syncError='Telegram не подтвердил изменение';feedback(syncError+' · Обновите список')}
+ finally{
+  changing=false;updateButtons()
+  if(closeAfterWrite){
+   closeAfterWrite=false
+   if(!syncError)tg?.close()
+   else msg.textContent=syncError+' · Проверьте раздел «Сохранённое»'
+  }
+ }
+}
 function bookmark(b,x){
+ const saved=isSaved(x),online=!localOnly(x)
+ const label=online&&(fetching||changing)?'Подождите…':online&&syncError?'Обновить':saved?'Сохранено':online&&x.saved?'Перенести':'Сохранить'
+ b.disabled=online&&(fetching||changing)
  if(b.id==='save'){
-  const label=x.saved?'Сохранено':'Сохранить'
   b.querySelector('span').textContent=label
   b.setAttribute('aria-label',label)
-  b.setAttribute('aria-pressed',String(!!x.saved))
- }else b.textContent=x.saved?'✓ Отложено':'+ Позже';b.onclick=()=>{x.saved=!x.saved;draw();bookmark(b,x)}}
+  b.setAttribute('aria-pressed',String(saved))
+ }else b.textContent=saved?'✓ Сохранено':label
+ b.onclick=()=>toggleSaved(x)
+}
 let tg,stopAudioTest=()=>{},allowStart=false
 function iconButton(name){
  const b=document.createElement('button')
@@ -512,15 +607,19 @@ if(new URLSearchParams(location.hash.slice(1)).has('tgWebAppPlatform')){
   tg?.onEvent('deactivated',pauseMedia)
   if(sheet.open)tg?.expand()
   tg?.ready();window.dispatchEvent(new Event('telegramready'))
+  tg?.onEvent('activated',refreshSaved)
+  refreshSaved()
  }
+ sdk.onerror=()=>{syncError='Не удалось подключиться к Telegram';updateButtons()}
  document.head.append(sdk)
 }
 sheet.onclose=()=>{
+ activeItem=null;$('savedNote').hidden=true
  cleanupScreen();cleanupScreen=()=>{}
  $('swap')?.remove();$('diagnostic')?.remove()
  stopAudioTest()
  player.replaceChildren()
- if(payload){payload=null;tg?.close()}
+ if(payload){payload=null;if(changing)closeAfterWrite=true;else tg?.close()}
 }
 const vkEndpoint='https://subscribe-precinct-bulldozer.ngrok-free.dev'
 function describeVK(node,meta){
@@ -629,6 +728,7 @@ function instagramView(x){
  load()
 }
 function watch(x){
+activeItem=x
 $('backPost')?.remove()
 allowStart=true
 const vertical=isShort(x)||source(x)==='VK Клип'
@@ -750,7 +850,7 @@ if(!Array.isArray(a))throw Error()
 for(let m of a)for(let t of [m.text,m.text_entities].flat())for(let u of links(typeof t==='string'?t:t?.href||t?.text||''))if(insert(u,String(m.from||'Telegram')))n++
 tab=0;draw();msg.textContent='Добавлено ссылок: '+n
 }catch{msg.textContent='Не удалось импортировать. Выберите JSON одного чата.'}e.target.value=''}
-$('clear').onclick=()=>{if(confirm('Удалить все записи see.it в этом браузере?')){items=[];draw();msg.textContent=''}}
+$('clear').onclick=()=>{if(confirm('Очистить локальную ленту и местные закладки? Сохранённое в Telegram останется.')){items=[];draw();msg.textContent=''}}
 draw()
 let q=new URLSearchParams(location.search),s=q.get('url')||q.get('text'),payload=q.get('tgWebAppStartParam')||new URLSearchParams(location.hash.slice(1)).get('tgWebAppStartParam')
 if(payload==='demo'){insert('demo','Тест · локальный ролик');watch(items.find(x=>x.url==='demo'));s=null}
