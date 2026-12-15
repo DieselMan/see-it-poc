@@ -122,18 +122,44 @@ html:has(#sheet[open]),body:has(#sheet[open]){overflow:hidden;background:#10131b
 #removeDialog form{display:flex;gap:10px}
 #removeDialog button{flex:1;padding:13px;font-weight:600}
 #removeDialog button[value=yes]{background:#bd3449}
+#find{width:100%;margin-bottom:10px}
+#collections{margin:0 0 12px;overflow-x:auto}
+#collections[hidden],#actions button[hidden],#list footer button[hidden]{display:none}
+#collections button{padding:9px 14px;border:1px solid #dfe6f5}
+#collections .active{color:#1749d9;background:#ebf1ff;border-color:#94b1ff}
+#folders{width:min(380px,92vw);margin:auto;border-radius:22px;padding:20px;max-height:85dvh}
+#folderForm{display:grid;grid-template-columns:100%;gap:12px}
+#folderForm h2{margin:0;font-size:21px}
+#folderLink{color:#abbad2;overflow-wrap:anywhere;max-height:3em;overflow:hidden}
+#folderChecks{max-height:32dvh;overflow:auto}
+#folderChecks label{display:flex;align-items:center;gap:12px;background:none;overflow-wrap:anywhere}
+#folderChecks input{flex:none;width:20px;height:20px;accent-color:#2563ff}
+#folderName{width:100%;background:#272e40;color:white}
+#folderName::placeholder{color:#bec9dc}
+#folderError{color:#ffa8ad}
+#folderForm button{flex:1;padding:13px}
+.folderTags{color:#1749d9;font-size:14px}
+@media(max-width:350px){#list footer{gap:6px!important}#list article{padding:12px}}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
 <form id=add><input id=url required placeholder="YouTube, VK или Instagram" aria-label="Ссылка"><button class=blue>Добавить</button></form>
 <p id=msg role=status></p>
-<nav id=tabs></nav><main id=list></main>
+<nav id=tabs></nav><input type=search id=find aria-label="Поиск" placeholder="Поиск по названию, автору или ссылке"><nav id=collections hidden></nav><main id=list></main>
 <details><summary>Как проверить на своём чате</summary><p>В Telegram Desktop экспортируйте один чат в JSON без медиа. Выберите result.json через «Импорт чата». В браузере сохраняются только распознанные ссылки, имена отправителей и отметки. Повторный импорт объединяет совпадения. Открытие ролика загружает плеер источника.</p><p>Тестовые записи подписаны. Кнопка Telegram открывает выбор получателя для оригинальной ссылки. Кнопка «Через see.it» создаёт ссылку на @seeit_perview_bot для запуска в компактном режиме. Используйте публичные видео.</p><p><button id=clear>Очистить локальную ленту</button></p></details>
 <dialog id=sheet><section class="sheetTop"><b id=title></b><button id=dismiss aria-label="Закрыть" onclick="sheet.close()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></section><div id=stage><div id=player></div><p id=info></p></div><section id=actions><div id=savedNote role=status hidden></div>
-<button id=save></button>
+<button id=save></button><button id=toFolder hidden></button>
 <button id=mini></button>
 <button id=more aria-label="Ещё" aria-controls=options aria-expanded=false><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.2M12 12h.2M19 12h.2"/></svg></button>
 <div id=options hidden><a id=original target=_blank rel=noopener></a><button id=send>Поделиться оригиналом</button></div></section></dialog>
+<dialog id=folders aria-labelledby=folderHeading>
+<form id=folderForm>
+<h2 id=folderHeading>Коллекции</h2><small id=folderLink></small>
+<div id=folderChecks></div>
+<input id=folderName maxlength=36 placeholder="Новая коллекция" aria-label="Новая коллекция">
+<div id=folderError role=alert></div>
+<section><button type=button id=cancelFolder>Отмена</button><button class=blue id=folderDone>Готово</button></section>
+</form></dialog>
 <dialog id=removeDialog aria-labelledby="removeTitle" aria-describedby="removeDescription">
 <h2 id=removeTitle>Убрать из сохранённого?</h2>
 <p id=removeDescription></p>
@@ -165,7 +191,7 @@ function isShort(x){return x.url.startsWith('https://www.youtube.com/shorts/')}
 function instagram(x){return x.url.startsWith('https://www.instagram.com/')}
 function source(x){return instagram(x)?(x.url.includes('/reel/')?'Instagram Reels':'Пост Instagram'):x.url==='demo'?'Синие волны':(x.url.includes('youtu.be')||isShort(x))?'YouTube':x.url.includes('/wall')?'Пост VK':x.url.includes('/clip')?'VK Клип':'VK Видео'}
 function insert(url,who){if(!url||items.some(x=>x.url===url))return false;items.unshift({url,who});return true}
-const paths={"open":"M14 4h6v6M20 4l-10 10M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4","play":"M7 5.5Q7 4 8.4 4.8L20 11.3Q21 12 20 12.7L8.4 19.2Q7 20 7 18.5Z","save":"M6 3.5h12a1 1 0 0 1 1 1v16.3l-7-4.1-7 4.1V4.5a1 1 0 0 1 1-1Z","remove":"M3.5 6.5h17M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5M5.5 6.5l.9 13A1.6 1.6 0 0 0 8 21h8a1.6 1.6 0 0 0 1.6-1.5l.9-13M10 10.5v6.2m4-6.2v6.2","share":"M21 3 3 10.5l7.2 3.1L14 21 21 3ZM10.2 13.6 21 3","retry":"M20 10a8 8 0 1 0-.8 6M20 4v6h-6","saved":"M6 3.5h12a1 1 0 0 1 1 1v16.3l-7-4.1-7 4.1V4.5a1 1 0 0 1 1-1Z"}
+const paths={folder:"M3 7V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 2h18","open":"M14 4h6v6M20 4l-10 10M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4","play":"M7 5.5Q7 4 8.4 4.8L20 11.3Q21 12 20 12.7L8.4 19.2Q7 20 7 18.5Z","save":"M6 3.5h12a1 1 0 0 1 1 1v16.3l-7-4.1-7 4.1V4.5a1 1 0 0 1 1-1Z","remove":"M3.5 6.5h17M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5M5.5 6.5l.9 13A1.6 1.6 0 0 0 8 21h8a1.6 1.6 0 0 0 1.6-1.5l.9-13M10 10.5v6.2m4-6.2v6.2","share":"M21 3 3 10.5l7.2 3.1L14 21 21 3ZM10.2 13.6 21 3","retry":"M20 10a8 8 0 1 0-.8 6M20 4v6h-6","saved":"M6 3.5h12a1 1 0 0 1 1 1v16.3l-7-4.1-7 4.1V4.5a1 1 0 0 1 1-1Z"}
 function cardIcon(b,name,label){
  b.title=label;b.setAttribute('aria-label',label)
  b.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="'+(['play','saved'].includes(name)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
@@ -181,12 +207,91 @@ function confirmRemoval(x){
   box.showModal()
  })
 }
+const fold=s=>s.toLowerCase().replace(/ё/g,'е')
+let folder='',editing=null
+function namesFor(x){
+ const r=localOnly(x)?x:cloud.get(x.url)
+ return Array.isArray(r?.collections)?r.collections.filter(n=>typeof n==='string'&&n.trim()&&n.length<=36).slice(0,12):[]
+}
+function folderNames(){
+ return [...new Set([...cloud.values(),...items.filter(x=>x.saved&&localOnly(x))].flatMap(namesFor))].sort()
+}
+function filters(){
+ const names=folderNames()
+ if(folder!=='\n'&&!names.includes(folder))folder=''
+ $('collections').hidden=tab!==2||!names.length
+ $('collections').replaceChildren(...['','\n',...names].map(n=>{
+  const b=document.createElement('button')
+  b.textContent=n==='\n'?'Без коллекции':n||'Все коллекции'
+  b.className=folder===n?'active':''
+  b.onclick=()=>{folder=n;draw()}
+  return b
+ }))
+}
+function matches(x,terms){
+ const tags=namesFor(x),r=cloud.get(x.url)
+ if(tab===2&&folder&&(folder==='\n'?tags.length:!tags.includes(folder)))return false
+ const text=fold([source(x),x.who,x.url,r?.title,r?.author,...tags].join(' '))
+ return terms.every(t=>text.includes(t))
+}
+$('find').oninput=()=>draw()
+function foldersButton(b,x){
+ b.hidden=!isSaved(x)
+ b.disabled=!localOnly(x)&&(changing||fetching||!!syncError)
+ cardIcon(b,'folder','Коллекции')
+ b.onclick=()=>editFolders(x)
+}
+function editFolders(x){
+ const local=localOnly(x),row=local?x:cloud.get(x.url)
+ if(!row||!isSaved(x))return
+ editing={x,row,local}
+ $('folderName').value='';$('folderError').textContent=''
+ $('folderLink').textContent=row.title||x.url
+ const checks=namesFor(x)
+ $('folderChecks').replaceChildren(...folderNames().map(n=>{
+  const label=document.createElement('label'),check=document.createElement('input')
+  check.type='checkbox';check.checked=checks.includes(n);check.value=n
+  label.append(check,document.createTextNode(n))
+  return label
+ }))
+ $('folders').showModal()
+}
+$('cancelFolder').onclick=()=>$('folders').close()
+$('folderForm').onsubmit=async e=>{
+ e.preventDefault()
+ const {x,row,local}=editing
+ const name=$('folderName').value.trim().replace(/\s+/g,' ')
+ const labels=new Set([...$('folderChecks').querySelectorAll('input:checked')].map(b=>b.value))
+ if(name)labels.add(folderNames().find(n=>fold(n)===fold(name))||name)
+ if(labels.size>12){$('folderError').textContent='Выберите до 12 коллекций';return}
+ if(changing||fetching){$('folderError').textContent='Дождитесь синхронизации';return}
+ const updated={...row,collections:[...labels],edited:Date.now()}
+ if(local){Object.assign(x,updated);$('folders').close();updateButtons();return}
+ changing=true;$('folderDone').disabled=true;$('cancelFolder').disabled=true
+ try{
+  const k=keyFor(x.url)
+  const latest=JSON.parse(await storage('getItem',k))
+  if(!latest||latest.url!==x.url||latest.time!==row.time||latest.edited!==row.edited){
+   syncError='Закладка изменилась. Обновите список'
+   $('folderError').textContent=syncError;return
+  }
+  if(await storage('setItem',k,JSON.stringify(updated))!==true)throw Error()
+  cloud.set(x.url,updated)
+  $('folders').close()
+  feedback('Коллекции обновлены')
+ }catch{$('folderError').textContent='Не удалось сохранить. Проверьте подключение.'}
+ finally{changing=false;$('folderDone').disabled=false;$('cancelFolder').disabled=false;updateButtons()}
+}
+$('folders').oncancel=e=>{if(changing)e.preventDefault()}
+
 function draw(){
 localStorage.seeit1=JSON.stringify(items)
 $('count').textContent=items.length+' в ленте · '+items.filter(x=>!x.open).length+' не открыто'
 $('tabs').replaceChildren(...['Все','Не открыто','Сохранённое','VK','YouTube','Instagram'].map((s,i)=>{let b=document.createElement('button');b.textContent=s;b.className=i===tab?'active':'';b.onclick=()=>{tab=i;draw();if(i===2)refreshSaved()};return b}))
 let list=$('list');list.replaceChildren()
-const shown=tab===2?savedList():items.filter(x=>[true,!x.open,false,source(x).includes('VK'),source(x)==='YouTube',instagram(x)][tab])
+filters()
+const terms=fold($('find').value.trim()).split(/\s+/)
+const shown=(tab===2?savedList():items.filter(x=>[true,!x.open,false,source(x).includes('VK'),source(x)==='YouTube',instagram(x)][tab])).filter(x=>matches(x,terms))
 if(tab===2&&telegramMode){
  const status=document.createElement('div')
  status.className='syncStatus'
@@ -205,13 +310,22 @@ content.querySelector('b').textContent=meta?.title||(x.url==='demo'?'Прове�
 content.lastChild.textContent=meta?.title?x.url.slice(8):''
 const [saveBtn,viewBtn,sendBtn]=a.querySelectorAll('footer button')
 bookmark(saveBtn,x)
+if(isSaved(x)){
+ const fb=document.createElement('button')
+ foldersButton(fb,x);viewBtn.before(fb)
+ const tags=namesFor(x)
+ if(tags.length){
+  const line=document.createElement('div')
+  line.className='folderTags';line.textContent=tags.join(' · ');content.append(line)
+ }
+}
 const post=source(x).startsWith('Пост')
 cardIcon(viewBtn,post?'open':'play',post?'Открыть в see.it':'Смотреть')
 viewBtn.onclick=()=>watch(x)
 cardIcon(sendBtn,'share','Поделиться')
 sendBtn.onclick=()=>shareMini(x,meta)
 list.append(a)}
-if(!shown.length&&!fetching&&!syncError)list.append('Здесь пока пусто')}
+if(!shown.length&&!fetching&&!syncError)list.append($('find').value||folder?'Ничего не найдено':'Здесь пока пусто')}
 function menu(open){
  $('options').hidden=!open
  $('more').setAttribute('aria-expanded',String(open))
@@ -276,7 +390,7 @@ async function refreshSaved(){
 async function toggleSaved(x){
  if(localOnly(x)){
   if(x.saved&&!await confirmRemoval(x))return
-  x.saved=!x.saved;updateButtons();return
+  x.saved=!x.saved;if(!x.saved)delete x.collections;updateButtons();return
  }
  if(changing||fetching)return
  if(!tg?.CloudStorage){feedback('Подключение к Telegram недоступно');return}
@@ -311,6 +425,7 @@ function bookmark(b,x){
  b.classList.toggle('remove',trash)
  b.setAttribute('aria-pressed',String(saved))
  cardIcon(b,online&&syncError?'retry':trash?'remove':saved?'saved':'save',saved&&!(online&&syncError)?'Убрать из сохранённого':label)
+ if(b.id==='save')foldersButton($('toFolder'),x)
  b.onclick=()=>toggleSaved(x)
 }
 let tg,stopAudioTest=()=>{},allowStart=false
