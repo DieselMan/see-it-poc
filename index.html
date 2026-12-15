@@ -97,7 +97,8 @@ html:has(#sheet[open]),body:has(#sheet[open]){overflow:hidden;background:#10131b
 .igFrame{height:min(74dvh,820px);margin:0 auto;max-width:550px;background:white}
 .igFrame.waiting{height:1px;visibility:hidden}
 #info .igLink{color:#fff;background:#2563ff}
-#info:has(.igLink){justify-content:center}
+#stage:has(.igLink){display:grid;grid-template-rows:max-content 1fr;grid-template-columns:minmax(0,1fr)}
+#info:has(.igLink){justify-content:center;align-content:center;margin:0;padding-block:12px}
 </style>
 <header><strong><img src="mark.svg" alt=""> see<i>.</i>it</strong><label>Импорт чата<input id=file hidden type=file accept=".json"></label></header>
 <h1>Лента друзей</h1><p id=count></p>
